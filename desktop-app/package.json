@@ -9,7 +9,6 @@
     "appId": "org.kindred.animalrescue.desktop",
     "productName": "EcoGuardian",
     "electronVersion": "44.7.0",
-    "electronDist": "../node_modules/electron/dist",
     "protocols": [
       {
         "name": "EcoGuardian account confirmation",
@@ -56,4 +55,5 @@
     }
   }
 }
+
 

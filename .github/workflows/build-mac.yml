@@ -45,15 +45,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Install Electron runtime if missing
-        run: |
-          if [ ! -d node_modules/electron/dist ]; then
-            node node_modules/electron/install.js
-          fi
-
-      - name: Verify Electron runtime was installed
-        run: test -d node_modules/electron/dist
-
       - name: Build universal Mac DMG
         run: pnpm run desktop:build:mac
         env:
