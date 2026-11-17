@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+.env
+.env.*
+!.env.example
+dist/
+web-build/
+desktop-app/dist/
+desktop-release/
+release/
+/EcoGuardian-Project.zip
+/*.txt

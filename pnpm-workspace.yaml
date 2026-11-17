@@ -1,0 +1,5 @@
+packages:
+  - desktop-app
+nodeLinker: hoisted
+allowBuilds:
+  electron-winstaller: false

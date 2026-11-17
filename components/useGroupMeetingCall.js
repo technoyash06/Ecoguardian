@@ -1,0 +1,180 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPeerConnection, getCallMedia, isCallSupported, makeIceCandidate, makeSessionDescription } from './webrtcAdapter';
+
+function explain(error) {
+  if (error?.code === '42P01' || error?.code === 'PGRST205') return 'Run supabase/groups_meetings_migration.sql before joining group calls.';
+  return error?.message || 'The group call could not connect. Check the connection and try again.';
+}
+
+export default function useGroupMeetingCall({ supabase, user, meeting, mediaType = 'video' }) {
+  const [participants, setParticipants] = useState([]);
+  const [localStream, setLocalStream] = useState(null);
+  const [remoteStreams, setRemoteStreams] = useState({});
+  const [error, setError] = useState('');
+  const [muted, setMuted] = useState(false);
+  const [cameraOff, setCameraOff] = useState(false);
+  const peers = useRef(new Map());
+  const queues = useRef(new Map());
+  const seen = useRef(new Set());
+  const streamRef = useRef(null);
+  const stopped = useRef(false);
+
+  const sendSignal = useCallback(async (recipientId, signalType, payload = {}) => {
+    if (!meeting || !user) return;
+    const { error: sendError } = await supabase.from('meeting_signals').insert({
+      meeting_id: meeting.id,
+      sender_id: user.id,
+      recipient_id: recipientId,
+      signal_type: signalType,
+      payload,
+    });
+    if (sendError) throw sendError;
+  }, [meeting?.id, supabase, user?.id]);
+
+  const closePeer = useCallback((peerId) => {
+    const peer = peers.current.get(peerId);
+    try { peer?.close?.(); } catch { /* The connection may already be closed. */ }
+    peers.current.delete(peerId);
+    setRemoteStreams((current) => { const next = { ...current }; delete next[peerId]; return next; });
+  }, []);
+
+  const createPeer = useCallback((peerId, localMedia) => {
+    const existing = peers.current.get(peerId);
+    if (existing) return existing;
+    const peer = createPeerConnection();
+    peers.current.set(peerId, peer);
+    localMedia?.getTracks?.().forEach((track) => peer.addTrack(track, localMedia));
+    peer.ontrack = (event) => {
+      const remote = event.streams?.[0];
+      if (remote) setRemoteStreams((current) => ({ ...current, [peerId]: remote }));
+    };
+    peer.onicecandidate = (event) => {
+      if (event.candidate && !stopped.current) {
+        sendSignal(peerId, 'ice', event.candidate.toJSON?.() || event.candidate).catch((e) => setError(explain(e)));
+      }
+    };
+    peer.onconnectionstatechange = () => {
+      if (peer.connectionState === 'failed') setError('A participant could not connect. They can leave and rejoin the meeting.');
+    };
+    return peer;
+  }, [sendSignal]);
+
+  const flushIce = useCallback(async (peerId, peer) => {
+    const queued = queues.current.get(peerId) || [];
+    queues.current.delete(peerId);
+    for (const candidate of queued) await peer.addIceCandidate(makeIceCandidate(candidate));
+  }, []);
+
+  const handleSignal = useCallback(async (signal) => {
+    if (!signal?.id || seen.current.has(signal.id) || signal.meeting_id !== meeting?.id) return;
+    seen.current.add(signal.id);
+    if (seen.current.size > 600) seen.current.clear();
+    const peerId = signal.sender_id;
+    if (signal.signal_type === 'leave') { closePeer(peerId); return; }
+    try {
+      let peer = peers.current.get(peerId);
+      if (signal.signal_type === 'offer') {
+        peer = createPeer(peerId, streamRef.current);
+        await peer.setRemoteDescription(makeSessionDescription(signal.payload?.description || signal.payload));
+        await flushIce(peerId, peer);
+        const answer = await peer.createAnswer();
+        await peer.setLocalDescription(answer);
+        await sendSignal(peerId, 'answer', { description: peer.localDescription });
+      } else if (signal.signal_type === 'answer' && peer) {
+        await peer.setRemoteDescription(makeSessionDescription(signal.payload?.description || signal.payload));
+        await flushIce(peerId, peer);
+      } else if (signal.signal_type === 'ice') {
+        if (peer?.remoteDescription) await peer.addIceCandidate(makeIceCandidate(signal.payload));
+        else queues.current.set(peerId, [...(queues.current.get(peerId) || []), signal.payload]);
+      }
+    } catch (e) { setError(explain(e)); }
+  }, [closePeer, createPeer, flushIce, meeting?.id, sendSignal]);
+
+  useEffect(() => {
+    if (!supabase || !user?.id || !meeting?.id || meeting.status !== 'live') return undefined;
+    let disposed = false;
+    let channel;
+    stopped.current = false;
+    setError('');
+    setRemoteStreams({});
+
+    const loadParticipants = async () => {
+      const { data, error: rosterError } = await supabase.from('meeting_participants')
+        .select('user_id,response')
+        .eq('meeting_id', meeting.id).eq('response', 'accepted');
+      if (rosterError) throw rosterError;
+      const ids = (data || []).map((row) => row.user_id).filter((id) => id !== user.id);
+      const { data: profiles, error: profileError } = ids.length
+        ? await supabase.from('profiles').select('id,handle,display_name,avatar_url,avatar_config').in('id', ids)
+        : { data: [], error: null };
+      if (profileError) throw profileError;
+      if (!disposed) setParticipants(profiles || []);
+    };
+    let localMedia;
+    const setup = async () => {
+      if (!isCallSupported()) throw new Error('Install the latest EcoGuardian build to use group calls.');
+      localMedia = await getCallMedia(mediaType);
+      if (disposed) { localMedia.getTracks?.().forEach((track) => track.stop?.()); return; }
+      streamRef.current = localMedia;
+      setLocalStream(localMedia);
+      await loadParticipants();
+      channel = supabase.channel(`group-call-${meeting.id}-${user.id}`)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'meeting_signals', filter: `recipient_id=eq.${user.id}` }, ({ new: row }) => {
+          if (row?.meeting_id === meeting.id) handleSignal(row);
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'meeting_participants', filter: `meeting_id=eq.${meeting.id}` }, () => { loadParticipants().catch((e) => setError(explain(e))); })
+        .subscribe(async (status) => {
+          if (status !== 'SUBSCRIBED') return;
+          const { data: pending, error: pendingError } = await supabase.from('meeting_signals').select('*')
+            .eq('meeting_id', meeting.id).eq('recipient_id', user.id).order('created_at', { ascending: true }).limit(100);
+          if (!pendingError) for (const signal of pending || []) handleSignal(signal);
+        });
+      await loadParticipants();
+      return channel;
+    };
+
+    setup().catch((e) => { if (!disposed) setError(explain(e)); });
+    return () => {
+      disposed = true;
+      stopped.current = true;
+      if (channel) supabase.removeChannel(channel);
+      for (const peerId of peers.current.keys()) {
+        sendSignal(peerId, 'leave', {}).catch(() => {});
+        closePeer(peerId);
+      }
+      streamRef.current?.getTracks?.().forEach((track) => track.stop?.());
+      streamRef.current = null;
+      setLocalStream(null);
+      queues.current.clear();
+    };
+  }, [closePeer, handleSignal, meeting?.id, meeting?.status, mediaType, sendSignal, supabase, user?.id]);
+
+  useEffect(() => {
+    if (!localStream || !meeting || meeting.status !== 'live' || !user?.id) return;
+    const connectPeers = async () => {
+      for (const profile of participants) {
+        if (!profile?.id || peers.current.has(profile.id) || user.id.localeCompare(profile.id) >= 0) continue;
+        try {
+          const peer = createPeer(profile.id, localStream);
+          const offer = await peer.createOffer();
+          await peer.setLocalDescription(offer);
+          await sendSignal(profile.id, 'offer', { description: peer.localDescription });
+        } catch (e) { setError(explain(e)); }
+      }
+    };
+    connectPeers();
+  }, [createPeer, localStream, meeting, participants, sendSignal, user?.id]);
+
+  const toggleMute = useCallback(() => {
+    const next = !muted;
+    streamRef.current?.getAudioTracks?.().forEach((track) => { track.enabled = !next; });
+    setMuted(next);
+  }, [muted]);
+  const toggleCamera = useCallback(() => {
+    const next = !cameraOff;
+    streamRef.current?.getVideoTracks?.().forEach((track) => { track.enabled = !next; });
+    setCameraOff(next);
+  }, [cameraOff]);
+
+  return { participants, localStream, remoteStreams, error, muted, cameraOff, toggleMute, toggleCamera };
+}

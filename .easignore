@@ -1,0 +1,25 @@
+# Keep build uploads aligned with the project ignore rules. In particular, do not upload local credentials.
+node_modules/
+.expo/
+.env
+.env.*
+!.env.example
+dist/
+web-build/
+desktop-app/dist/
+desktop-release/
+desktop-release-*/
+desktop-release-next/
+release/
+.ecoguardian-build-cache/
+/.git/
+/EcoGuardian-Project.zip
+EcoGuardian-Project.zip
+EcoGuardian-Project-1.3.0.zip
+*.zip
+**/*.zip
+/*.zip
+/*.exe
+/*.apk
+/*.blockmap
+/*.txt

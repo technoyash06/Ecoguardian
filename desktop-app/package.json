@@ -1,0 +1,59 @@
+{
+  "name": "kindred-windows-app",
+  "version": "1.8.1",
+  "private": true,
+  "description": "EcoGuardian animal rescue desktop app",
+  "packageManager": "npm@10.9.4",
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "org.kindred.animalrescue.desktop",
+    "productName": "EcoGuardian",
+    "electronVersion": "44.7.0",
+    "electronDist": "../node_modules/electron/dist",
+    "protocols": [
+      {
+        "name": "EcoGuardian account confirmation",
+        "schemes": [
+          "kindred"
+        ]
+      }
+    ],
+    "directories": {
+      "output": "../desktop-release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/main.cjs"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "signAndEditExecutable": false,
+      "signExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "EcoGuardian-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "EcoGuardian"
+    },
+    "mac": {
+      "category": "public.app-category.lifestyle",
+      "target": [
+        {
+          "target": "dmg"
+        }
+      ]
+    }
+  }
+}
+
