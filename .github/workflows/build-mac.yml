@@ -43,7 +43,7 @@ jobs:
           cache: pnpm
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --allow-build=electron
 
       - name: Verify Electron runtime was installed
         run: test -d node_modules/electron/dist
