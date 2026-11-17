@@ -2,6 +2,21 @@ name: Build macOS DMG
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'App.js'
+      - 'app.json'
+      - 'assets/**'
+      - 'components/**'
+      - 'desktop-app/**'
+      - 'electron/**'
+      - 'lib/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/build-mac.yml'
+      - 'supabase/**'
 
 permissions:
   contents: read
@@ -30,6 +45,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Verify Electron runtime was installed
+        run: test -d node_modules/electron/dist
+
       - name: Build universal Mac DMG
         run: pnpm run desktop:build:mac
         env:
@@ -43,3 +61,4 @@ jobs:
           path: desktop-release/*.dmg
           if-no-files-found: error
           retention-days: 14
+
