@@ -34,11 +34,11 @@ Until that setup is complete, local-preview actions stay on the current device. 
 
 ### Windows laptop
 
-A distributed installer must be signed with a trusted Windows code-signing certificate. Configure the secrets in [`SIGNING-SETUP.md`](SIGNING-SETUP.md), then run **Actions → Build signed Windows installer**. Download the `EcoGuardian-Windows-1.8.1-x64-signed` artifact from the completed workflow; it contains `EcoGuardian-Setup-1.8.1-x64.exe`. Users do not need Node.js.
+The free route is publishing an AppX/MSIX package through the Microsoft Store, where Microsoft signs it after certification. Create the no-fee Partner Center individual account, reserve EcoGuardian, then follow [`STORE-PUBLISHING.md`](STORE-PUBLISHING.md). The direct Windows `.exe` still requires a paid trusted certificate.
 
 ### Mac
 
-No build tools are needed on the Mac that will run EcoGuardian. Use **Actions → Build signed and notarized macOS DMG** after adding the Apple credentials in [`SIGNING-SETUP.md`](SIGNING-SETUP.md). Download the signed DMG artifact, then drag EcoGuardian into **Applications**. See [`BUILD-MAC.md`](BUILD-MAC.md) for the Mac steps.
+Build a free unsigned DMG with **Actions → Build unsigned macOS DMG**. It needs no signing credentials, but macOS can show a developer warning and require manual approval. See [`BUILD-MAC.md`](BUILD-MAC.md). A signed and notarized Mac release requires Apple Developer membership.
 
 ### Android phone
 
