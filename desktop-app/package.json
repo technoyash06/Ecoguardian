@@ -12,9 +12,7 @@
     "protocols": [
       {
         "name": "EcoGuardian account confirmation",
-        "schemes": [
-          "kindred"
-        ]
+        "schemes": ["kindred"]
       }
     ],
     "directories": {
@@ -25,15 +23,12 @@
       "electron/main.cjs"
     ],
     "npmRebuild": false,
+    "forceCodeSigning": true,
     "win": {
-      "signAndEditExecutable": false,
-      "signExecutable": false,
       "target": [
         {
           "target": "nsis",
-          "arch": [
-            "x64"
-          ]
+          "arch": ["x64"]
         }
       ],
       "artifactName": "EcoGuardian-Setup-${version}-${arch}.${ext}"
@@ -49,11 +44,16 @@
       "category": "public.app-category.lifestyle",
       "target": [
         {
-          "target": "dmg"
+          "target": "dmg",
+          "arch": ["universal"]
         }
-      ]
+      ],
+      "artifactName": "EcoGuardian-macOS-${version}-universal.${ext}",
+      "hardenedRuntime": true,
+      "notarize": true
+    },
+    "dmg": {
+      "sign": true
     }
   }
 }
-
-
