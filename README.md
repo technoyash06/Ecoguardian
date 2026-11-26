@@ -34,18 +34,11 @@ Until that setup is complete, local-preview actions stay on the current device. 
 
 ### Windows laptop
 
-Build on a computer with Node.js 22.13+ and pnpm:
-
-```powershell
-pnpm install
-pnpm desktop:build
-```
-
-The Windows installer is written to `desktop-release/EcoGuardian-Setup-1.8.1-x64.exe`. The installed app includes its desktop runtime; Node.js is only needed on a build computer.
+A distributed installer must be signed with a trusted Windows code-signing certificate. Configure the secrets in [`SIGNING-SETUP.md`](SIGNING-SETUP.md), then run **Actions → Build signed Windows installer**. Download the `EcoGuardian-Windows-1.8.1-x64-signed` artifact from the completed workflow; it contains `EcoGuardian-Setup-1.8.1-x64.exe`. Users do not need Node.js.
 
 ### Mac
 
-No build tools are needed on the Mac that will run EcoGuardian. Use the repository's **Actions → Build macOS DMG** workflow to create a universal DMG, then open the DMG and drag EcoGuardian into **Applications**. See [`BUILD-MAC.md`](BUILD-MAC.md) for the steps and Supabase configuration.
+No build tools are needed on the Mac that will run EcoGuardian. Use **Actions → Build signed and notarized macOS DMG** after adding the Apple credentials in [`SIGNING-SETUP.md`](SIGNING-SETUP.md). Download the signed DMG artifact, then drag EcoGuardian into **Applications**. See [`BUILD-MAC.md`](BUILD-MAC.md) for the Mac steps.
 
 ### Android phone
 
