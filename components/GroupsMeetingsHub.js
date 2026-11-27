@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import GroupCallStage from './GroupCallStage';
 import useGroupMeetingCall from './useGroupMeetingCall';
 
@@ -13,6 +13,7 @@ const migrationHint = 'Run supabase/groups_meetings_migration.sql in the Supabas
 
 function errorText(error) {
   if (error?.code === '42P01' || error?.code === 'PGRST205') return migrationHint;
+  if (error?.code === 'PGRST202' || error?.code === '42883') return 'Run supabase/leave_group_migration.sql in the Supabase SQL Editor first.';
   return error?.message || 'Could not complete that action. Check your connection and try again.';
 }
 
@@ -170,6 +171,31 @@ export default function GroupsMeetingsHub({ supabase, user, onNotice }) {
     finally { setBusy(false); }
   };
 
+  const leaveGroup = (group) => {
+    if (!group) return;
+    const confirmLeave = async () => {
+      setBusy(true); setError('');
+      const { error: leaveError } = await supabase.rpc('leave_rescue_group', { p_group_id: group.id });
+      if (leaveError) setError(errorText(leaveError));
+      else {
+        setSelectedGroup((current) => current?.id === group.id ? null : current);
+        setGroupMessages([]); setGroupDraft('');
+        await loadGroups();
+        onNotice?.(`You left ${group.name}.`);
+      }
+      setBusy(false);
+    };
+    const message = `Leave “${group.name}”? You will no longer see its chat or meetings. If you created the group, ownership will pass to the longest-standing member.`;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      if (window.confirm(message)) confirmLeave();
+      return;
+    }
+    Alert.alert('Leave this group?', message, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Leave group', style: 'destructive', onPress: confirmLeave },
+    ]);
+  };
+
   const sendGroupMessage = async () => {
     const body = groupDraft.trim();
     if (!body || !selectedGroup) return;
@@ -325,6 +351,7 @@ export default function GroupsMeetingsHub({ supabase, user, onNotice }) {
         </View>) : <Text style={styles.hint}>Start your group conversation here. Use the phone or camera buttons to invite the group to a call.</Text>}
       </ScrollView>
       <View style={styles.composer}><TextInput value={groupDraft} onChangeText={setGroupDraft} placeholder="Message the group…" maxLength={2000} style={styles.input} /><Pressable onPress={sendGroupMessage} disabled={busy || !groupDraft.trim()} style={[styles.primarySmall, busy && styles.disabled]}><Text style={styles.primaryText}>Send</Text></Pressable></View>
+      <Pressable onPress={() => leaveGroup(selectedGroup)} disabled={busy} style={[styles.leaveGroupButton, busy && styles.disabled]}><Text style={styles.leaveGroupText}>{busy ? 'Please wait…' : 'Leave group'}</Text></Pressable>
     </View>
   ) : <>
     <View style={styles.card}>
@@ -435,5 +462,6 @@ const styles = StyleSheet.create({
   noticeRow: { flexDirection: 'row', alignItems: 'flex-start', borderBottomWidth: 1, borderColor: '#EEF1EC', paddingVertical: 10, paddingHorizontal: 7 }, noticeUnread: { backgroundColor: '#F4F8F1' }, noticeDot: { width: 29, height: 29, borderRadius: 10, backgroundColor: '#E6F1E1', alignItems: 'center', justifyContent: 'center', marginRight: 8 }, noticeBody: { color: '#69776C', fontSize: 11, lineHeight: 15, marginTop: 4 }, actionLink: { color: '#527E4D', fontSize: 11, fontWeight: '900' },
   desktopNotice: { alignSelf: 'flex-start', borderRadius: 9, backgroundColor: '#EDF3EB', paddingHorizontal: 10, paddingVertical: 7, marginBottom: 5 },
   callCard: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CADAC6', borderRadius: 14, padding: 10, marginTop: 10 }, callTitle: { color: '#183D2D', fontSize: 14, fontWeight: '900' }, callMeta: { color: '#738078', fontSize: 10, marginTop: 3 }, error: { color: '#9C4E36', backgroundColor: '#FFF0E9', borderRadius: 9, padding: 8, fontSize: 11, lineHeight: 14, marginBottom: 8 },
+  leaveGroupButton: { alignSelf: 'flex-start', borderWidth: 1, borderColor: '#E6C6BC', backgroundColor: '#FFF3EF', borderRadius: 9, paddingHorizontal: 11, paddingVertical: 7, marginTop: 9 }, leaveGroupText: { color: '#A34D3F', fontSize: 10, fontWeight: '900' },
   endEveryone: { alignSelf: 'center', backgroundColor: '#A63833', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, marginTop: 7 },
 });
