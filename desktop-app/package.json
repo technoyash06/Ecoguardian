@@ -1,6 +1,6 @@
 {
   "name": "kindred-windows-app",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "private": true,
   "description": "EcoGuardian animal rescue desktop app",
   "packageManager": "npm@10.9.4",
@@ -42,6 +42,10 @@
     },
     "mac": {
       "category": "public.app-category.lifestyle",
+      "extendInfo": {
+        "NSCameraUsageDescription": "EcoGuardian uses your camera for video calls you choose to join.",
+        "NSMicrophoneUsageDescription": "EcoGuardian uses your microphone for voice and video calls you choose to join."
+      },
       "target": [
         {
           "target": "dmg",

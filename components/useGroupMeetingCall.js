@@ -3,6 +3,9 @@ import { createPeerConnection, getCallMedia, isCallSupported, makeIceCandidate, 
 
 function explain(error) {
   if (error?.code === '42P01' || error?.code === 'PGRST205') return 'Run supabase/groups_meetings_migration.sql before joining group calls.';
+  if (error?.name === 'NotAllowedError' || error?.name === 'PermissionDeniedError') return 'EcoGuardian needs camera and microphone permission. Allow both in your device settings, then rejoin.';
+  if (error?.name === 'NotFoundError' || error?.name === 'DevicesNotFoundError') return 'No camera or microphone was found. Connect a device and try again.';
+  if (error?.name === 'NotReadableError' || error?.name === 'TrackStartError') return 'Your camera or microphone is being used by another app. Close that app and rejoin.';
   return error?.message || 'The group call could not connect. Check the connection and try again.';
 }
 
@@ -11,11 +14,13 @@ export default function useGroupMeetingCall({ supabase, user, meeting, mediaType
   const [localStream, setLocalStream] = useState(null);
   const [remoteStreams, setRemoteStreams] = useState({});
   const [error, setError] = useState('');
+  const [starting, setStarting] = useState(false);
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
   const peers = useRef(new Map());
   const queues = useRef(new Map());
   const seen = useRef(new Set());
+  const signalQueue = useRef(Promise.resolve());
   const streamRef = useRef(null);
   const stopped = useRef(false);
 
@@ -54,7 +59,7 @@ export default function useGroupMeetingCall({ supabase, user, meeting, mediaType
       }
     };
     peer.onconnectionstatechange = () => {
-      if (peer.connectionState === 'failed') setError('A participant could not connect. They can leave and rejoin the meeting.');
+      if (peer.connectionState === 'failed') setError('Could not reach another device. Check both internet connections and rejoin; some networks block direct calls and need a call relay.');
     };
     return peer;
   }, [sendSignal]);
@@ -90,12 +95,20 @@ export default function useGroupMeetingCall({ supabase, user, meeting, mediaType
     } catch (e) { setError(explain(e)); }
   }, [closePeer, createPeer, flushIce, meeting?.id, sendSignal]);
 
+  const queueSignal = useCallback((signal) => {
+    signalQueue.current = signalQueue.current
+      .then(() => handleSignal(signal))
+      .catch((e) => setError(explain(e)));
+    return signalQueue.current;
+  }, [handleSignal]);
+
   useEffect(() => {
     if (!supabase || !user?.id || !meeting?.id || meeting.status !== 'live') return undefined;
     let disposed = false;
     let channel;
     stopped.current = false;
     setError('');
+    setStarting(true);
     setRemoteStreams({});
 
     const loadParticipants = async () => {
@@ -117,23 +130,26 @@ export default function useGroupMeetingCall({ supabase, user, meeting, mediaType
       if (disposed) { localMedia.getTracks?.().forEach((track) => track.stop?.()); return; }
       streamRef.current = localMedia;
       setLocalStream(localMedia);
+      setMuted(false);
+      setCameraOff(false);
       await loadParticipants();
       channel = supabase.channel(`group-call-${meeting.id}-${user.id}`)
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'meeting_signals', filter: `recipient_id=eq.${user.id}` }, ({ new: row }) => {
-          if (row?.meeting_id === meeting.id) handleSignal(row);
+          if (row?.meeting_id === meeting.id) queueSignal(row);
         })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'meeting_participants', filter: `meeting_id=eq.${meeting.id}` }, () => { loadParticipants().catch((e) => setError(explain(e))); })
         .subscribe(async (status) => {
           if (status !== 'SUBSCRIBED') return;
           const { data: pending, error: pendingError } = await supabase.from('meeting_signals').select('*')
             .eq('meeting_id', meeting.id).eq('recipient_id', user.id).order('created_at', { ascending: true }).limit(100);
-          if (!pendingError) for (const signal of pending || []) handleSignal(signal);
+          if (!pendingError) for (const signal of pending || []) await queueSignal(signal);
         });
       await loadParticipants();
+      if (!disposed) setStarting(false);
       return channel;
     };
 
-    setup().catch((e) => { if (!disposed) setError(explain(e)); });
+    setup().catch((e) => { if (!disposed) { setError(explain(e)); setStarting(false); } });
     return () => {
       disposed = true;
       stopped.current = true;
@@ -145,9 +161,10 @@ export default function useGroupMeetingCall({ supabase, user, meeting, mediaType
       streamRef.current?.getTracks?.().forEach((track) => track.stop?.());
       streamRef.current = null;
       setLocalStream(null);
+      setStarting(false);
       queues.current.clear();
     };
-  }, [closePeer, handleSignal, meeting?.id, meeting?.status, mediaType, sendSignal, supabase, user?.id]);
+  }, [closePeer, handleSignal, queueSignal, meeting?.id, meeting?.status, mediaType, sendSignal, supabase, user?.id]);
 
   useEffect(() => {
     if (!localStream || !meeting || meeting.status !== 'live' || !user?.id) return;
@@ -166,15 +183,19 @@ export default function useGroupMeetingCall({ supabase, user, meeting, mediaType
   }, [createPeer, localStream, meeting, participants, sendSignal, user?.id]);
 
   const toggleMute = useCallback(() => {
+    const tracks = streamRef.current?.getAudioTracks?.() || [];
+    if (!tracks.some((track) => track && track.readyState !== 'ended')) return setError('Your microphone is not connected. Leave and rejoin to request microphone access.');
     const next = !muted;
-    streamRef.current?.getAudioTracks?.().forEach((track) => { track.enabled = !next; });
+    tracks.forEach((track) => { track.enabled = !next; });
     setMuted(next);
   }, [muted]);
   const toggleCamera = useCallback(() => {
+    const tracks = streamRef.current?.getVideoTracks?.() || [];
+    if (!tracks.some((track) => track && track.readyState !== 'ended')) return setError('Your camera is not connected. Leave and rejoin, then allow camera access.');
     const next = !cameraOff;
-    streamRef.current?.getVideoTracks?.().forEach((track) => { track.enabled = !next; });
+    tracks.forEach((track) => { track.enabled = !next; });
     setCameraOff(next);
   }, [cameraOff]);
 
-  return { participants, localStream, remoteStreams, error, muted, cameraOff, toggleMute, toggleCamera };
+  return { participants, localStream, remoteStreams, error, starting, muted, cameraOff, toggleMute, toggleCamera };
 }

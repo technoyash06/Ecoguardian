@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { RTCView } from 'react-native-webrtc';
 import { streamUrl } from './webrtcAdapter';
 
-export default function GroupCallStage({ localStream, remoteStreams, participants, mediaType, muted, cameraOff, onToggleMute, onToggleCamera, onHangup }) {
+export default function GroupCallStage({ localStream, remoteStreams, participants, mediaType, starting, muted, cameraOff, onToggleMute, onToggleCamera, onHangup }) {
   return <View style={styles.wrap}>
     <ScrollView contentContainerStyle={styles.grid}>
       {participants.map((person) => <View key={person.id} style={styles.tile}>
@@ -15,9 +15,10 @@ export default function GroupCallStage({ localStream, remoteStreams, participant
         <Text style={styles.label}>You{muted ? ' · muted' : ''}</Text>
       </View>
     </ScrollView>
+    {starting ? <Text style={styles.status}>Connecting your microphone{mediaType === 'video' ? ' and camera' : ''}…</Text> : null}
     <View style={styles.controls}>
-      <Pressable onPress={onToggleMute} style={styles.control}><Text style={styles.controlText}>{muted ? 'Unmute' : 'Mute'}</Text></Pressable>
-      {mediaType === 'video' ? <Pressable onPress={onToggleCamera} style={styles.control}><Text style={styles.controlText}>{cameraOff ? 'Camera on' : 'Camera off'}</Text></Pressable> : null}
+      <Pressable onPress={onToggleMute} style={styles.control}><Text style={styles.controlText}>{muted ? 'Turn mic on' : 'Mute mic'}</Text></Pressable>
+      {mediaType === 'video' ? <Pressable onPress={onToggleCamera} style={styles.control}><Text style={styles.controlText}>{cameraOff ? 'Turn camera on' : 'Turn camera off'}</Text></Pressable> : null}
       <Pressable onPress={onHangup} style={[styles.control, styles.end]}><Text style={styles.controlText}>Leave meeting</Text></Pressable>
     </View>
   </View>;
@@ -30,5 +31,6 @@ const styles = StyleSheet.create({
   selfTile: { borderWidth: 1, borderColor: '#91BC79' }, video: { width: '100%', height: 150 },
   name: { color: '#FFFFFF', fontSize: 14, fontWeight: '800', padding: 8 }, label: { color: '#FFFFFF', fontSize: 10, fontWeight: '700', position: 'absolute', left: 7, bottom: 6, textShadowColor: '#000000', textShadowRadius: 4 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, paddingVertical: 5 },
+  status: { color: '#D8E9D2', fontSize: 11, textAlign: 'center', paddingVertical: 5 },
   control: { backgroundColor: '#355C43', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 13 }, end: { backgroundColor: '#A63833' }, controlText: { color: '#FFFFFF', fontWeight: '800', fontSize: 11 },
 });

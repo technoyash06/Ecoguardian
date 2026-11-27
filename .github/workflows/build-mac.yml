@@ -68,8 +68,9 @@ jobs:
       - name: Upload signed and notarized DMG
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: EcoGuardian-macOS-1.8.1-universal-signed
+          name: EcoGuardian-macOS-1.8.2-universal-signed
           path: desktop-release/EcoGuardian-macOS-*.dmg
           if-no-files-found: error
           retention-days: 14
+
 

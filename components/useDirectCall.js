@@ -6,6 +6,9 @@ const TERMINAL_CALL_STATES = new Set(['declined', 'ended', 'missed', 'cancelled'
 
 function signalError(error) {
   if (error?.code === '42P01' || error?.code === 'PGRST205') return 'Calls need the Supabase calling setup. Run supabase/calling_migration.sql in the SQL Editor first.';
+  if (error?.name === 'NotAllowedError' || error?.name === 'PermissionDeniedError') return 'Allow EcoGuardian to use your camera and microphone in device settings, then try again.';
+  if (error?.name === 'NotFoundError' || error?.name === 'DevicesNotFoundError') return 'No camera or microphone was found. Connect a device and try again.';
+  if (error?.name === 'NotReadableError' || error?.name === 'TrackStartError') return 'Your camera or microphone is being used by another app. Close it and try again.';
   return error?.message || 'Could not connect the call. Check your connection and try again.';
 }
 
@@ -17,6 +20,7 @@ export default function useDirectCall({ supabase, user, onNotice }) {
   const [muted, setMuted] = useState(false);
   const [cameraOff, setCameraOff] = useState(false);
   const [callError, setCallError] = useState('');
+  const [mediaStarting, setMediaStarting] = useState(false);
   const callRef = useRef(null);
   const incomingRef = useRef(null);
   const peerRef = useRef(null);
@@ -24,6 +28,7 @@ export default function useDirectCall({ supabase, user, onNotice }) {
   const pendingIceRef = useRef(new Map());
   const pendingOffersRef = useRef(new Map());
   const handledSignalsRef = useRef(new Set());
+  const signalQueueRef = useRef(Promise.resolve());
   const stoppingRef = useRef(false);
 
   useEffect(() => { callRef.current = call; }, [call]);
@@ -136,6 +141,13 @@ export default function useDirectCall({ supabase, user, onNotice }) {
     }
   }, [finishLocally, setRemoteDescription]);
 
+  const queueSignal = useCallback((signal) => {
+    signalQueueRef.current = signalQueueRef.current
+      .then(() => handleSignal(signal))
+      .catch((error) => setCallError(signalError(error)));
+    return signalQueueRef.current;
+  }, [handleSignal]);
+
   const handleSession = useCallback(async (session) => {
     if (!session?.id || ![session.caller_id, session.recipient_id].includes(user?.id)) return;
     const existingCall = callRef.current;
@@ -172,7 +184,7 @@ export default function useDirectCall({ supabase, user, onNotice }) {
         if (row) handleSession(row).catch((error) => setCallError(signalError(error)));
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_signals', filter: `recipient_id=eq.${user.id}` }, ({ new: row }) => {
-        if (row) handleSignal(row).catch((error) => setCallError(signalError(error)));
+        if (row) queueSignal(row);
       })
       .subscribe();
 
@@ -183,13 +195,14 @@ export default function useDirectCall({ supabase, user, onNotice }) {
     })().catch((error) => setCallError(signalError(error)));
 
     return () => { supabase.removeChannel(channel); };
-  }, [supabase, user?.id, handleSession, handleSignal]);
+  }, [supabase, user?.id, handleSession, queueSignal]);
 
   const startCall = useCallback(async (profile, mediaType) => {
     if (!supabase || !user || !profile) return;
     setCallError('');
     if (!isCallSupported()) return setCallError('Calls are not available in this app build. Install the latest EcoGuardian build with call support.');
     if (callRef.current || incomingRef.current) return setCallError('Finish the current call before starting another one.');
+    setMediaStarting(true);
     let session;
     try {
       const { data, error } = await supabase.from('call_sessions').insert({
@@ -202,7 +215,9 @@ export default function useDirectCall({ supabase, user, onNotice }) {
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
       await sendSignal(session, 'offer', { description: peer.localDescription });
+      setMediaStarting(false);
     } catch (error) {
+      setMediaStarting(false);
       if (session?.id) updateCallStatus(session.id, 'cancelled').catch(() => {});
       finishLocally();
       setCallError(signalError(error));
@@ -213,6 +228,7 @@ export default function useDirectCall({ supabase, user, onNotice }) {
     const request = incomingRef.current;
     if (!request || !isCallSupported()) return setCallError('Calls need the latest EcoGuardian build.');
     setCallError('');
+    setMediaStarting(true);
     const { session, profile } = request;
     try {
       const { data: offerSignal, error: offerError } = await supabase.from('call_signals').select('payload')
@@ -231,7 +247,9 @@ export default function useDirectCall({ supabase, user, onNotice }) {
       await sendSignal(session, 'answer', { description: peer.localDescription });
       await updateCallStatus(session.id, 'accepted');
       setActiveCall({ session: { ...session, status: 'accepted' }, remoteProfile: profile, outgoing: false });
+      setMediaStarting(false);
     } catch (error) {
+      setMediaStarting(false);
       setCallError(signalError(error));
       try { await updateCallStatus(session.id, 'declined'); } catch { /* The caller may already have cancelled. */ }
       finishLocally();
@@ -257,16 +275,20 @@ export default function useDirectCall({ supabase, user, onNotice }) {
   }, [finishLocally, sendSignal, updateCallStatus]);
 
   const toggleMute = useCallback(() => {
+    const tracks = localStreamRef.current?.getAudioTracks?.() || [];
+    if (!tracks.some((track) => track && track.readyState !== 'ended')) return setCallError('Your microphone is not connected. End the call and allow microphone access when you rejoin.');
     const next = !muted;
-    localStreamRef.current?.getAudioTracks?.().forEach((track) => { track.enabled = !next; });
+    tracks.forEach((track) => { track.enabled = !next; });
     setMuted(next);
   }, [muted]);
 
   const toggleCamera = useCallback(() => {
+    const tracks = localStreamRef.current?.getVideoTracks?.() || [];
+    if (!tracks.some((track) => track && track.readyState !== 'ended')) return setCallError('Your camera is not connected. Start a video call and allow camera access.');
     const next = !cameraOff;
-    localStreamRef.current?.getVideoTracks?.().forEach((track) => { track.enabled = !next; });
+    tracks.forEach((track) => { track.enabled = !next; });
     setCameraOff(next);
   }, [cameraOff]);
 
-  return { call, incoming, localStream, remoteStream, muted, cameraOff, callError, clearCallError: () => setCallError(''), startCall, acceptCall, declineCall, endCall, toggleMute, toggleCamera };
+  return { call, incoming, localStream, remoteStream, muted, cameraOff, callError, mediaStarting, clearCallError: () => setCallError(''), startCall, acceptCall, declineCall, endCall, toggleMute, toggleCamera };
 }

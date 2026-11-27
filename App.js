@@ -43,6 +43,7 @@ const C = {
 const photo = (id, width = 700) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=82`;
 const AVATAR = photo('photo-1534528741775-53994a69daeb', 140);
 const STORAGE_KEY = 'ecoguardian-device-data-v2';
+const GUIDE_SEEN_KEY = 'ecoguardian-app-guide-seen-v1';
 const REPORT_STATUSES = ['New report', 'Help on the way', 'Animal safe', 'Resolved'];
 const normalizeReportStatus = (status) => {
   if (REPORT_STATUSES.includes(status)) return status;
@@ -53,6 +54,17 @@ const normalizeReportStatus = (status) => {
   return 'New report';
 };
 const dateKey = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const GUIDE_STEPS = [
+  { tab: 'Home', eyebrow: 'START HERE', title: 'Report an animal in need', body: 'Use the green Report an animal button or Explore your Mark. Add a photo, search for the place, and attach GPS when rescuers need the exact pin.', action: 'Home' },
+  { tab: 'Rescue', rescueView: 'Map', eyebrow: 'RESCUE MAP', title: 'Find reports and get directions', body: 'Red pins mark animal reports. Green shows your location when you choose to share it. Search a place, open a report, then choose directions to navigate there.', action: 'Rescue map' },
+  { tab: 'Rescue', rescueView: 'Help', eyebrow: 'LOCAL RESPONDERS', title: 'Call trusted local help', body: 'Open Trusted local help to find rescue groups, vets, and wildlife responders. Use Call or Directions on a listing to contact them.', action: 'Trusted local help' },
+  { tab: 'Discover', discoverMode: 'Adopt & foster', eyebrow: 'ADOPT & FOSTER', title: 'Meet animals looking for care', body: 'Browse rescue partner listings, save an animal, and open its profile to learn about meeting or fostering.', action: 'Discover' },
+  { tab: 'Wildlife', eyebrow: 'WILDLIFE LEARNING', title: 'Explore species and identify wildlife', body: 'Animal Explorer opens the species guide. Wildlife Identifier helps you examine an animal from a photo; treat its result as a starting point and ask a qualified responder when safety matters.', action: 'Wildlife' },
+  { tab: 'Community', eyebrow: 'MESSAGES & CALLS', title: 'Talk to rescuers and your groups', body: 'Together opens Messages. Find an account by @handle, then choose Voice or Video. Groups & calls contains group chat, meetings, and alerts. A group call opens automatically after another person accepts.', action: 'Together' },
+  { tab: 'Game', eyebrow: 'LEARN BY PLAYING', title: 'Practice kinder ways to help', body: 'Wildlife Trail has short learning missions. Completing a mission adds points to your Impact page.', action: 'Wildlife Trail' },
+  { tab: 'Impact', impactTab: 'Friends', eyebrow: 'YOUR RESCUE STORY', title: 'See friends, badges, and your profile', body: 'Impact has Friends, Rankings, and About. About includes your profile, avatar, city, age and badges. Use Safety in a conversation to block or report an account.', action: 'Impact' },
+  { tab: 'Chatbot', eyebrow: 'ASK ECOGUARDIAN', title: 'Get help finding your way around', body: 'AI Chat opens the EcoGuardian chatbot. For an urgent animal emergency, contact a verified local responder instead of relying on chatbot advice.', action: 'AI Chat' },
+];
 const mergeReports = (current, incoming) => {
   const byId = new Map();
   [...current, ...incoming].filter((item) => item && item.source !== 'sample').forEach((item) => {
@@ -207,6 +219,10 @@ export default function App() {
   const [backdrop, setBackdrop] = useState('Forest');
   const [impactTab, setImpactTab] = useState('About');
   const [appDataReady, setAppDataReady] = useState(false);
+  const [guideLoaded, setGuideLoaded] = useState(false);
+  const [guideSeen, setGuideSeen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideIndex, setGuideIndex] = useState(0);
   const [backendStatus, setBackendStatus] = useState('connecting');
   const [safetyPrivacyReady, setSafetyPrivacyReady] = useState(false);
   const [toast, setToast] = useState('');
@@ -724,10 +740,45 @@ export default function App() {
   };
 
   const openPage = (name) => { setTab(name); };
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(GUIDE_SEEN_KEY)
+      .then((value) => { if (active) setGuideSeen(value === 'true'); })
+      .catch(() => {})
+      .finally(() => { if (active) setGuideLoaded(true); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (guideLoaded && !guideSeen && authReady && appDataReady && canEnterApp
+      && (!authSession?.user || profileSetupStatus === 'complete')) setGuideOpen(true);
+  }, [guideLoaded, guideSeen, authReady, appDataReady, canEnterApp, authSession?.user, profileSetupStatus]);
+
+  const showGuideStep = (index) => {
+    const step = GUIDE_STEPS[index];
+    if (!step) return;
+    setGuideIndex(index);
+    setTab(step.tab);
+    if (step.rescueView) setRescueView(step.rescueView);
+    if (step.discoverMode) setDiscoverMode(step.discoverMode);
+    if (step.impactTab) setImpactTab(step.impactTab);
+  };
+  const openGuide = () => { showGuideStep(0); setGuideOpen(true); };
+  const finishGuide = () => {
+    setGuideOpen(false);
+    setGuideSeen(true);
+    AsyncStorage.setItem(GUIDE_SEEN_KEY, 'true').catch(() => {});
+  };
+  const nextGuideStep = () => {
+    if (guideIndex >= GUIDE_STEPS.length - 1) return finishGuide();
+    showGuideStep(guideIndex + 1);
+  };
+  const previousGuideStep = () => { if (guideIndex > 0) showGuideStep(guideIndex - 1); };
+  const openGuideFeature = () => { showGuideStep(guideIndex); finishGuide(); };
   const renderHeader = () => (
     <View style={styles.topHeader}>
       <View style={styles.brandRow}><View style={styles.brandMark}><Text style={styles.brandMarkText}>✳</Text></View><Text style={styles.brandName}>EcoGuardian</Text></View>
-      <View style={styles.headerActions}><View style={styles.locationPill}><Text style={styles.locationText}>⌖  {userProfile?.city || 'Noida'}</Text></View><Pressable onPress={() => { setTab('Impact'); setImpactTab('Friends'); }} style={styles.notificationButton} accessibilityLabel="Open friends and messages"><Text style={{ fontSize: 18 }}>✉</Text></Pressable><Pressable onPress={() => { setImpactTab('About'); setTab('Impact'); }} accessibilityLabel="Open your impact profile"><ProfileAvatar profile={userProfile} size={34} style={styles.headerAvatar} /></Pressable></View>
+      <View style={styles.headerActions}><View style={styles.locationPill}><Text style={styles.locationText}>⌖  {userProfile?.city || 'Noida'}</Text></View><Pressable onPress={() => { setTab('Impact'); setImpactTab('Friends'); }} style={styles.notificationButton} accessibilityLabel="Open friends and messages"><Text style={{ fontSize: 18 }}>✉</Text></Pressable><Pressable onPress={openGuide} style={styles.guideHelpButton} accessibilityRole="button" accessibilityLabel="Open the EcoGuardian app guide"><Text style={styles.guideHelpText}>?</Text></Pressable><Pressable onPress={() => { setImpactTab('About'); setTab('Impact'); }} accessibilityLabel="Open your impact profile"><ProfileAvatar profile={userProfile} size={34} style={styles.headerAvatar} /></Pressable></View>
     </View>
   );
 
@@ -919,6 +970,23 @@ export default function App() {
         ].map(([name, icon]) => <Pressable key={name} onPress={() => setTab(name)} style={styles.navItem}><Text style={[styles.navIcon, tab === name && styles.navIconActive]}>{icon}</Text><Text style={[styles.navLabel, tab === name && styles.navLabelActive]}>{name === 'Community' ? 'Together' : name === 'Chatbot' ? 'AI Chat' : name}</Text>{tab === name && <View style={styles.navActiveDot} />}</Pressable>)}
       </View>
 
+      <Modal visible={guideOpen} transparent animationType="fade" onRequestClose={finishGuide}>
+        <View style={styles.guideBackdrop}>
+          <View style={styles.guideCard}>
+            <View style={styles.guideTopRow}><Text style={styles.guideProgressText}>STEP {guideIndex + 1} OF {GUIDE_STEPS.length}</Text><Pressable onPress={finishGuide} accessibilityRole="button" accessibilityLabel="Skip the app guide"><Text style={styles.guideSkip}>Skip</Text></Pressable></View>
+            <View style={styles.guideTrack}><View style={[styles.guideFill, { width: `${((guideIndex + 1) / GUIDE_STEPS.length) * 100}%` }]} /></View>
+            <Label style={styles.guideEyebrow}>{GUIDE_STEPS[guideIndex].eyebrow}</Label>
+            <Text style={styles.guideTitle}>{GUIDE_STEPS[guideIndex].title}</Text>
+            <Text style={styles.guideBody}>{GUIDE_STEPS[guideIndex].body}</Text>
+            <AppButton variant="dark" onPress={openGuideFeature}>Open {GUIDE_STEPS[guideIndex].action}</AppButton>
+            <View style={styles.guideActions}>
+              <Pressable onPress={previousGuideStep} disabled={guideIndex === 0} style={[styles.guideBack, guideIndex === 0 && styles.guideDisabled]}><Text style={styles.guideBackText}>Back</Text></Pressable>
+              <Pressable onPress={nextGuideStep} style={styles.guideNext}><Text style={styles.guideNextText}>{guideIndex === GUIDE_STEPS.length - 1 ? 'Done' : 'Next  →'}</Text></Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <Modal visible={reportOpen} transparent animationType="slide" onRequestClose={() => setReportOpen(false)} statusBarTranslucent>
         <KeyboardAvoidingView style={styles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={styles.modalSheet}>
@@ -1036,6 +1104,8 @@ const styles = StyleSheet.create({
   gpsPinTitle: { color: '#355A37', fontSize: 12, fontWeight: '900' },
   gpsPinCoords: { color: '#708071', fontSize: 11, marginTop: 3 },
   topHeader: { height: 58, paddingHorizontal: 19, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: C.line, backgroundColor: C.paper },
+  guideHelpButton: { height: 31, width: 31, borderRadius: 16, backgroundColor: C.forest, alignItems: 'center', justifyContent: 'center', marginRight: 8 }, guideHelpText: { color: C.white, fontSize: 17, lineHeight: 20, fontWeight: '900' },
+  guideBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 18, backgroundColor: 'rgba(12,25,18,0.62)' }, guideCard: { width: '100%', maxWidth: 430, borderRadius: 22, padding: 20, backgroundColor: C.white, borderWidth: 1, borderColor: '#E4EAE0', shadowColor: '#102619', shadowOpacity: 0.2, shadowRadius: 20, elevation: 12 }, guideTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, guideProgressText: { color: '#77877A', fontSize: 10, fontWeight: '900', letterSpacing: 1 }, guideSkip: { color: '#66816B', fontSize: 12, fontWeight: '800', padding: 5 }, guideTrack: { height: 5, borderRadius: 5, backgroundColor: '#E9EEE6', overflow: 'hidden', marginTop: 8, marginBottom: 18 }, guideFill: { height: '100%', borderRadius: 5, backgroundColor: '#84B568' }, guideEyebrow: { color: '#6C9360', fontSize: 10, fontWeight: '900', letterSpacing: 0.8 }, guideTitle: { color: C.forest, fontSize: 22, lineHeight: 27, fontWeight: '900', marginTop: 7 }, guideBody: { color: '#647268', fontSize: 13, lineHeight: 19, marginTop: 8, marginBottom: 17 }, guideActions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }, guideBack: { borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: '#EEF3EC' }, guideBackText: { color: '#416448', fontSize: 12, fontWeight: '800' }, guideDisabled: { opacity: 0.4 }, guideNext: { borderRadius: 11, paddingVertical: 11, paddingHorizontal: 18, backgroundColor: C.forest }, guideNextText: { color: C.white, fontSize: 12, fontWeight: '900' },
   brandRow: { flexDirection: 'row', alignItems: 'center' }, brandMark: { width: 31, height: 31, borderRadius: 11, backgroundColor: C.leaf, alignItems: 'center', justifyContent: 'center', marginRight: 9, transform: [{ rotate: '-7deg' }] }, brandMarkText: { fontSize: 19, color: C.forest, fontWeight: '800' }, brandName: { fontSize: 16, fontWeight: '900', letterSpacing: -0.5, color: C.forest }, brandDot: { color: '#77A260' },
   headerActions: { flexDirection: 'row', alignItems: 'center' }, locationPill: { height: 31, paddingHorizontal: 9, borderRadius: 10, backgroundColor: C.white, justifyContent: 'center', marginRight: 7, borderWidth: 1, borderColor: C.line }, locationText: { fontSize: 11, color: C.forest, fontWeight: '700' }, notificationButton: { height: 33, width: 33, borderRadius: 11, borderWidth: 1, borderColor: C.line, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center', marginRight: 8 }, notificationDot: { position: 'absolute', height: 6, width: 6, borderRadius: 4, backgroundColor: C.orange, right: 6, top: 6, borderWidth: 1, borderColor: C.white }, headerAvatar: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: C.white },
   scroll: { flex: 1 }, scrollContent: { paddingHorizontal: 18, paddingTop: 16, paddingBottom: 134 },

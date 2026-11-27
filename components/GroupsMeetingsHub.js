@@ -3,7 +3,7 @@ import { Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, Text
 import GroupCallStage from './GroupCallStage';
 import useGroupMeetingCall from './useGroupMeetingCall';
 
-const TABS = [['groups', 'Groups'], ['schedule', 'Schedule'], ['notifications', 'Notifications']];
+const TABS = [['groups', 'Groups'], ['schedule', 'Meetings'], ['notifications', 'Alerts']];
 const localDate = (date) => {
   const d = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
   return d.toISOString().slice(0, 10);
@@ -105,7 +105,17 @@ export default function GroupsMeetingsHub({ supabase, user, onNotice }) {
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'scheduled_meetings' }, ({ new: row }) => {
         loadMeetings();
-        if (row?.status === 'ended') setActiveMeeting((current) => current?.id === row.id ? null : current);
+        if (['ended', 'cancelled'].includes(row?.status)) setActiveMeeting((current) => current?.id === row.id ? null : current);
+        if (row?.status === 'live') {
+          supabase.from('meeting_participants').select('response').eq('meeting_id', row.id).eq('user_id', user.id).maybeSingle()
+            .then(({ data }) => {
+              if (data?.response === 'accepted') {
+                setCallMediaType(row.media_type || 'video');
+                setActiveMeeting(row);
+                setTab('schedule');
+              }
+            });
+        }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'meeting_participants', filter: `user_id=eq.${user.id}` }, () => { loadMeetings(); loadNotifications(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'user_notifications', filter: `user_id=eq.${user.id}` }, loadNotifications)
@@ -200,6 +210,14 @@ export default function GroupsMeetingsHub({ supabase, user, onNotice }) {
         if (shareError) throw shareError;
       }
       setCreatedMeeting(credential || { title: meetingTitle.trim(), zoom_url: zoomUrl.trim() });
+      if (immediate && data?.id) {
+        const { data: callRow, error: callReadError } = await supabase.from('scheduled_meetings')
+          .select('id,created_by,group_id,title,description,starts_at,duration_minutes,meeting_type,media_type,meeting_code,zoom_url,status,created_at')
+          .eq('id', data.id).single();
+        if (callReadError) throw callReadError;
+        setCallMediaType(callRow.media_type || 'video');
+        setActiveMeeting(callRow);
+      }
       await loadMeetings(); await loadNotifications();
       if (immediate) setTab('schedule');
       onNotice?.(immediate ? 'Group call invitation sent. It becomes live when at least one other member accepts.' : 'Meeting invitation sent. You will see responses here.');
@@ -213,7 +231,13 @@ export default function GroupsMeetingsHub({ supabase, user, onNotice }) {
     if (responseError) setError(errorText(responseError));
     else {
       await loadMeetings();
-      if (response === 'accepted' && data?.status === 'live') onNotice?.('Meeting is live. Open it to join the group call.');
+      if (response === 'accepted' && data?.status === 'live') {
+        const { data: row } = await supabase.from('scheduled_meetings')
+          .select('id,created_by,group_id,title,description,starts_at,duration_minutes,meeting_type,media_type,meeting_code,zoom_url,status,created_at')
+          .eq('id', meeting.id).maybeSingle();
+        if (row) { setCallMediaType(row.media_type || 'video'); setActiveMeeting(row); setTab('schedule'); }
+        onNotice?.('Meeting is live. Your call is opening here.');
+      }
     }
     setBusy(false);
   };
@@ -233,7 +257,7 @@ export default function GroupsMeetingsHub({ supabase, user, onNotice }) {
           .select('id,created_by,group_id,title,description,starts_at,duration_minutes,meeting_type,media_type,meeting_code,zoom_url,status,created_at')
           .eq('id', data.id).maybeSingle();
         if (meetingError) setError(errorText(meetingError));
-        else if (row) { setCallMediaType(row.media_type || 'video'); setActiveMeeting(row); }
+        else if (row) { setCallMediaType(row.media_type || 'video'); setActiveMeeting(row); setTab('schedule'); }
       } else onNotice?.('You joined the attendee list. The call opens when at least two people have accepted.');
     }
     setBusy(false);
@@ -290,8 +314,8 @@ export default function GroupsMeetingsHub({ supabase, user, onNotice }) {
       <View style={styles.rowHead}>
         <Pressable onPress={() => { setSelectedGroup(null); setGroupMessages([]); }} style={styles.back}><Text style={styles.backText}>‹</Text></Pressable>
         <View style={{ flex: 1 }}><Text style={styles.cardTitle}>{selectedGroup.name}</Text><Text style={styles.small}>{(members[selectedGroup.id] || []).length} members</Text></View>
-        <Pressable onPress={() => startGroupCall(selectedGroup, 'audio')} style={styles.iconButton}><Text style={styles.iconButtonText}>☎</Text></Pressable>
-        <Pressable onPress={() => startGroupCall(selectedGroup, 'video')} style={styles.iconButton}><Text style={styles.iconButtonText}>▣</Text></Pressable>
+        <Pressable onPress={() => startGroupCall(selectedGroup, 'audio')} style={styles.iconButton} accessibilityLabel="Start a group voice call"><Text style={styles.iconButtonText}>Voice</Text></Pressable>
+        <Pressable onPress={() => startGroupCall(selectedGroup, 'video')} style={styles.iconButton} accessibilityLabel="Start a group video call"><Text style={styles.iconButtonText}>Video</Text></Pressable>
       </View>
       <ScrollView style={styles.groupMessageList} contentContainerStyle={{ paddingVertical: 8 }}>
         {groupMessages.length ? groupMessages.map((message) => <View key={message.id} style={[styles.groupBubble, message.sender_id === user.id ? styles.ownBubble : null]}>
@@ -357,11 +381,17 @@ export default function GroupsMeetingsHub({ supabase, user, onNotice }) {
   </View>;
 
   const activeCallView = activeMeeting ? <View style={styles.callCard}>
-    <View style={styles.rowHead}><View style={{ flex: 1 }}><Text style={styles.callTitle}>{activeMeeting.title}</Text><Text style={styles.callMeta}>EcoGuardian group {callMediaType} call · {groupCall.participants.length + 1} accepted</Text></View><Pressable onPress={() => setCallMediaType(callMediaType === 'video' ? 'audio' : 'video')} style={styles.secondary}><Text style={styles.secondaryText}>{callMediaType === 'video' ? 'Switch to voice' : 'Switch to video'}</Text></Pressable></View>
-    {groupCall.error ? <Text style={styles.error}>{groupCall.error}</Text> : null}
-    <GroupCallStage localStream={groupCall.localStream} remoteStreams={groupCall.remoteStreams} participants={groupCall.participants} mediaType={callMediaType} muted={groupCall.muted} cameraOff={groupCall.cameraOff} onToggleMute={groupCall.toggleMute} onToggleCamera={groupCall.toggleCamera} onHangup={leaveCall} />
-    {activeMeeting.created_by === user.id ? <Pressable onPress={endCallForEveryone} disabled={busy} style={styles.endEveryone}><Text style={styles.primaryText}>End meeting for everyone</Text></Pressable> : null}
-    <Text style={styles.hint}>Calls connect directly between participants. For a more reliable call, keep the group small and use a stable Wi‑Fi or mobile connection.</Text>
+    {activeMeeting.status !== 'live' ? <>
+      <Text style={styles.callTitle}>{activeMeeting.title}</Text>
+      <Text style={styles.callMeta}>Waiting for someone else to accept. The call will open here automatically.</Text>
+      {createdMeeting?.meeting_code && createdMeeting.title === activeMeeting.title ? <Text style={styles.callMeta}>Meeting ID {createdMeeting.meeting_code} · Password {createdMeeting.meeting_password}</Text> : null}
+      <Pressable onPress={activeMeeting.created_by === user.id ? endCallForEveryone : leaveCall} style={[styles.secondary, { alignSelf: 'flex-start', marginTop: 9 }]}><Text style={styles.secondaryText}>{activeMeeting.created_by === user.id ? 'Cancel call' : 'Leave'}</Text></Pressable>
+    </> : <>
+      <View style={styles.rowHead}><View style={{ flex: 1 }}><Text style={styles.callTitle}>{activeMeeting.title}</Text><Text style={styles.callMeta}>{groupCall.starting ? 'Connecting camera and microphone…' : `Group call · ${groupCall.participants.length + 1} people`}</Text></View></View>
+      {groupCall.error ? <Text style={styles.error}>{groupCall.error}</Text> : null}
+      <GroupCallStage localStream={groupCall.localStream} remoteStreams={groupCall.remoteStreams} participants={groupCall.participants} mediaType={callMediaType} starting={groupCall.starting} muted={groupCall.muted} cameraOff={groupCall.cameraOff} onToggleMute={groupCall.toggleMute} onToggleCamera={groupCall.toggleCamera} onHangup={leaveCall} />
+      {activeMeeting.created_by === user.id ? <Pressable onPress={endCallForEveryone} disabled={busy} style={styles.endEveryone}><Text style={styles.primaryText}>End call for everyone</Text></Pressable> : null}
+    </>}
   </View> : null;
 
   if (!supabase || !user) return <View style={styles.card}><Text style={styles.cardTitle}>Groups, meetings & notifications</Text><Text style={styles.hint}>Sign in to create private groups, schedule EcoGuardian calls, and receive live in-app notifications.</Text></View>;
@@ -370,10 +400,10 @@ export default function GroupsMeetingsHub({ supabase, user, onNotice }) {
     <View style={styles.heading}><View style={{ flex: 1 }}><Text style={styles.title}>Community</Text><Text style={styles.subtitle}>Group chat, meetings, and alerts</Text></View><View style={styles.count}><Text style={styles.countText}>{unreadCount}</Text></View></View>
     <View style={styles.tabs}>{TABS.map(([key, label]) => <Pressable key={key} onPress={() => setTab(key)} style={[styles.tab, tab === key && styles.activeTab]}><Text style={[styles.tabText, tab === key && styles.activeTabText]}>{label}{key === 'notifications' && unreadCount ? ` · ${unreadCount}` : ''}</Text></Pressable>)}</View>
     {error ? <Text style={styles.error}>{error}</Text> : null}
+    {activeCallView}
     <ScrollView style={styles.content} nestedScrollEnabled keyboardShouldPersistTaps="handled">
       {tab === 'groups' ? groupView : tab === 'schedule' ? scheduleView : noticeView}
     </ScrollView>
-    {activeCallView}
   </View>;
 }
 
