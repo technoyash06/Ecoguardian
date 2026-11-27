@@ -5,6 +5,13 @@ on:
   push:
     branches:
       - main
+    paths:
+      - App.js
+      - app.json
+      - package.json
+      - components/**
+      - assets/**
+      - desktop-app/**
 
 permissions:
   contents: read
