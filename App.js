@@ -246,8 +246,8 @@ export default function App() {
   const mappableReports = useMemo(() => visibleReports.filter((item) => hasValidCoordinates(item.latitude, item.longitude)), [visibleReports]);
   const selectedMapReport = mappableReports.find((item) => String(item.id) === String(selectedMapReportId)) || null;
   const profileMapCenter = mapCenterForCity(userProfile?.city);
-  const mapCenter = mapSearchPlace || (selectedMapReport ? { latitude: Number(selectedMapReport.latitude), longitude: Number(selectedMapReport.longitude) } : null) || currentMapLocation || profileMapCenter;
-  const mapLabel = mapSearchPlace?.label || (selectedMapReport ? `${selectedMapReport.name} · rescue report` : currentMapLocation ? 'Your current location' : userProfile?.city || 'Search for a place');
+  const mapCenter = mapSearchPlace || (selectedMapReport ? { latitude: Number(selectedMapReport.latitude), longitude: Number(selectedMapReport.longitude) } : null) || (mappableReports.length || currentMapLocation ? null : profileMapCenter);
+  const mapLabel = mapSearchPlace?.label || (selectedMapReport ? `${selectedMapReport.name} · rescue report` : mappableReports.length || currentMapLocation ? 'Rescue reports and your location' : userProfile?.city || 'Search for a place');
   const allAnimals = useMemo(() => sharedAnimals, [sharedAnimals]);
   const visibleAnimals = useMemo(() => animalFilter === 'All' ? allAnimals : allAnimals.filter((animal) => animal.tag === animalFilter), [allAnimals, animalFilter]);
   const communityFeed = useMemo(() => {
@@ -517,6 +517,16 @@ export default function App() {
     notify(saved[id] ? 'Removed from your saved animals.' : 'Saved to your animal list.');
   };
   const askToMeet = (animal) => { recordActivity('adoption interest', 5); notify(`Your interest in ${animal.name} was saved on this phone.`); };
+  const openReportDirections = (report, coordinates = report) => {
+    const hasPin = hasValidCoordinates(coordinates?.latitude, coordinates?.longitude);
+    const destination = hasPin ? `${Number(coordinates.latitude)},${Number(coordinates.longitude)}` : String(report?.place || '').trim();
+    if (!destination) return notify('This report has no map pin or searchable location yet.');
+    const origin = hasValidCoordinates(currentMapLocation?.latitude, currentMapLocation?.longitude)
+      ? `&origin=${encodeURIComponent(`${currentMapLocation.latitude},${currentMapLocation.longitude}`)}`
+      : '';
+    const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}${origin}`;
+    Linking.openURL(directionsUrl).catch(() => notify('Could not open a directions app. Try again or search the report location in Maps.'));
+  };
   const toggleHelp = async (id) => {
     const report = reports.find((item) => String(item.id) === String(id));
     if (!report) return;
@@ -565,13 +575,7 @@ export default function App() {
     }
     if (!alreadyHelping && report.source !== 'shared' && report.priority === 'New report') updateReportStatus(id, 'Help on the way');
     const hasPin = hasValidCoordinates(latitude, longitude);
-    const destination = hasPin ? `${Number(latitude)},${Number(longitude)}` : String(report.place || '').trim();
-    if (!destination) return notify('This report has no map pin or searchable location yet.');
-    const origin = hasValidCoordinates(currentMapLocation?.latitude, currentMapLocation?.longitude)
-      ? `&origin=${encodeURIComponent(`${currentMapLocation.latitude},${currentMapLocation.longitude}`)}`
-      : '';
-    const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}${origin}`;
-    Linking.openURL(directionsUrl).catch(() => notify('Could not open a directions app. Try again or search the report location in Maps.'));
+    openReportDirections(report, { latitude, longitude });
     const targetText = hasPin && exactPinAllowed
       ? report.locationApproximate ? `the restricted approximate place pin (${report.place})` : 'the restricted rescue pin'
       : `the approximate reported area (${report.place})`;
@@ -841,6 +845,7 @@ export default function App() {
         <Text style={styles.mapLocationDot}>●</Text><Text style={styles.mapLocationButtonText}>{mapLocationBusy ? 'Finding your location…' : currentMapLocation ? 'Refresh my location' : 'Show my current location'}</Text>
       </Pressable>
       <RescueMap center={mapCenter} reports={mappableReports} userLocation={currentMapLocation} label={mapLabel} />
+      {selectedMapReport ? <View style={[styles.mapNotice, { marginTop: 4 }]}><View style={{ flex: 1 }}><Text style={styles.mapNoticeTitle}>{selectedMapReport.name} · report location</Text><Text style={styles.mapNoticeText}>{selectedMapReport.place || selectedMapReport.approximatePlace || 'Approximate area'}{selectedMapReport.locationApproximate ? ' · approximate public pin' : ''}</Text></View><AppButton small variant="dark" onPress={() => openReportDirections(selectedMapReport)}>Directions</AppButton></View> : null}
       <View style={styles.mapLegendRow}><Text style={styles.legendItem}><Text style={{ color: '#D84F46' }}>●</Text>  Rescue report</Text><Text style={styles.legendItem}><Text style={{ color: '#258A50' }}>●</Text>  Your location</Text><Text style={styles.demoLabel}>{mappableReports.length} PINS</Text></View>
       <Text style={styles.mapSearchPrivacy}>Public report pins show an approximate area (about 1 km). The exact pin is available only to the reporter and active helpers.</Text>
       <Text style={styles.mapAttribution}>Map © OpenStreetMap contributors · Place search by Photon</Text>

@@ -1,10 +1,17 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { buildRescueMapHtml } from './mapUrl';
 
 export default function RescueMap({ center, reports = [], userLocation = null, label = 'Nearby rescue area' }) {
   const html = useMemo(() => buildRescueMapHtml({ center, reports, userLocation }), [center?.latitude, center?.longitude, reports, userLocation?.latitude, userLocation?.longitude]);
+  const handleMapMessage = (event) => {
+    try {
+      const message = JSON.parse(event.nativeEvent.data);
+      if (message.type !== 'openDirections' || !message.url?.startsWith('https://www.google.com/maps/dir/?api=1&destination=')) return;
+      Linking.openURL(message.url).catch(() => {});
+    } catch { /* Ignore unrelated map messages. */ }
+  };
   return (
     <View style={styles.frame}>
       <WebView
@@ -16,6 +23,7 @@ export default function RescueMap({ center, reports = [], userLocation = null, l
         originWhitelist={['*']}
         mixedContentMode="never"
         startInLoadingState
+        onMessage={handleMapMessage}
       />
       <Text accessibilityLabel={`Map centered on ${label}`} style={styles.srOnly}>{label}</Text>
     </View>

@@ -21,6 +21,7 @@ export default function useDirectCall({ supabase, user, onNotice }) {
   const [cameraOff, setCameraOff] = useState(false);
   const [callError, setCallError] = useState('');
   const [mediaStarting, setMediaStarting] = useState(false);
+  const [connectionState, setConnectionState] = useState('idle');
   const callRef = useRef(null);
   const incomingRef = useRef(null);
   const peerRef = useRef(null);
@@ -44,6 +45,7 @@ export default function useDirectCall({ supabase, user, onNotice }) {
     setRemoteStream(null);
     setMuted(false);
     setCameraOff(false);
+    setConnectionState('idle');
     setTimeout(() => { stoppingRef.current = false; }, 0);
   }, []);
 
@@ -77,6 +79,7 @@ export default function useDirectCall({ supabase, user, onNotice }) {
   }, []);
 
   const createPeer = useCallback(async (session, mediaType) => {
+    setConnectionState('connecting');
     const stream = await getCallMedia(mediaType);
     const peer = createPeerConnection();
     localStreamRef.current = stream;
@@ -92,7 +95,9 @@ export default function useDirectCall({ supabase, user, onNotice }) {
       sendSignal(session, 'ice', event.candidate.toJSON?.() || event.candidate).catch((error) => setCallError(signalError(error)));
     };
     peer.onconnectionstatechange = () => {
-      if (peer.connectionState === 'failed') setCallError('The call could not reach the other device. Try again on a different network.');
+      const nextState = peer.connectionState || 'connecting';
+      setConnectionState(nextState === 'disconnected' ? 'reconnecting' : nextState);
+      if (nextState === 'failed') setCallError('The call could not reach the other device. Try again on a different network.');
     };
     return peer;
   }, [sendSignal]);
@@ -203,6 +208,7 @@ export default function useDirectCall({ supabase, user, onNotice }) {
     if (!isCallSupported()) return setCallError('Calls are not available in this app build. Install the latest EcoGuardian build with call support.');
     if (callRef.current || incomingRef.current) return setCallError('Finish the current call before starting another one.');
     setMediaStarting(true);
+    setConnectionState('connecting');
     let session;
     try {
       const { data, error } = await supabase.from('call_sessions').insert({
@@ -229,6 +235,7 @@ export default function useDirectCall({ supabase, user, onNotice }) {
     if (!request || !isCallSupported()) return setCallError('Calls need the latest EcoGuardian build.');
     setCallError('');
     setMediaStarting(true);
+    setConnectionState('connecting');
     const { session, profile } = request;
     try {
       const { data: offerSignal, error: offerError } = await supabase.from('call_signals').select('payload')
@@ -290,5 +297,5 @@ export default function useDirectCall({ supabase, user, onNotice }) {
     setCameraOff(next);
   }, [cameraOff]);
 
-  return { call, incoming, localStream, remoteStream, muted, cameraOff, callError, mediaStarting, clearCallError: () => setCallError(''), startCall, acceptCall, declineCall, endCall, toggleMute, toggleCamera };
+  return { call, incoming, localStream, remoteStream, muted, cameraOff, callError, mediaStarting, connectionState, clearCallError: () => setCallError(''), startCall, acceptCall, declineCall, endCall, toggleMute, toggleCamera };
 }

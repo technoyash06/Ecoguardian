@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { RTCView } from 'react-native-webrtc';
 import { streamUrl } from './webrtcAdapter';
 
-export default function GroupCallStage({ localStream, remoteStreams, participants, mediaType, starting, muted, cameraOff, onToggleMute, onToggleCamera, onHangup }) {
+export default function GroupCallStage({ localStream, remoteStreams, participants, mediaType, starting, connectionState = 'waiting', muted, cameraOff, onToggleMute, onToggleCamera, onHangup }) {
   return <View style={styles.wrap}>
     <ScrollView contentContainerStyle={styles.grid}>
       {participants.map((person) => <View key={person.id} style={styles.tile}>
@@ -12,10 +12,10 @@ export default function GroupCallStage({ localStream, remoteStreams, participant
       </View>)}
       <View style={[styles.tile, styles.selfTile]}>
         {localStream && mediaType === 'video' && !cameraOff ? <RTCView streamURL={streamUrl(localStream)} objectFit="cover" mirror style={styles.video} /> : <Text style={styles.name}>You</Text>}
-        <Text style={styles.label}>You{muted ? ' · muted' : ''}</Text>
+        <Text style={styles.label}>You{muted ? ' · mic off' : ''}{cameraOff && mediaType === 'video' ? ' · camera off' : ''}</Text>
       </View>
     </ScrollView>
-    {starting ? <Text style={styles.status}>Connecting your microphone{mediaType === 'video' ? ' and camera' : ''}…</Text> : null}
+    <Text style={styles.status}>●  {starting ? `Starting microphone${mediaType === 'video' ? ' and camera' : ''}…` : connectionState === 'connected' ? 'Connected' : connectionState === 'failed' ? 'Connection failed · check the error above' : connectionState === 'connecting' ? 'Connecting to participants…' : 'Waiting for other participants'}  ·  Mic {localStream ? muted ? 'off' : 'on' : 'starting'}{mediaType === 'video' ? `  ·  Camera ${localStream ? cameraOff ? 'off' : 'on' : 'starting'}` : ''}</Text>
     <View style={styles.controls}>
       <Pressable onPress={onToggleMute} style={styles.control}><Text style={styles.controlText}>{muted ? 'Turn mic on' : 'Mute mic'}</Text></Pressable>
       {mediaType === 'video' ? <Pressable onPress={onToggleCamera} style={styles.control}><Text style={styles.controlText}>{cameraOff ? 'Turn camera on' : 'Turn camera off'}</Text></Pressable> : null}

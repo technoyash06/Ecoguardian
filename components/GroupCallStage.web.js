@@ -12,7 +12,7 @@ function Video({ stream, muted = false, style, playbackRetry, onAudioBlocked }) 
   return React.createElement('video', { ref, autoPlay: true, playsInline: true, muted, style: StyleSheet.flatten([styles.video, style]) });
 }
 
-export default function GroupCallStage({ localStream, remoteStreams, participants, mediaType, starting, muted, cameraOff, onToggleMute, onToggleCamera, onHangup }) {
+export default function GroupCallStage({ localStream, remoteStreams, participants, mediaType, starting, connectionState = 'waiting', muted, cameraOff, onToggleMute, onToggleCamera, onHangup }) {
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [playbackRetry, setPlaybackRetry] = useState(0);
   const markAudioBlocked = useCallback(() => setAudioBlocked(true), []);
@@ -28,11 +28,11 @@ export default function GroupCallStage({ localStream, remoteStreams, participant
       </View>)}
       <View style={[styles.tile, styles.selfTile]}>
         {localStream && mediaType === 'video' && !cameraOff ? <Video stream={localStream} muted /> : <Text style={styles.name}>You</Text>}
-        <Text style={styles.label}>You{muted ? ' · muted' : ''}</Text>
+        <Text style={styles.label}>You{muted ? ' · mic off' : ''}{cameraOff && mediaType === 'video' ? ' · camera off' : ''}</Text>
       </View>
     </ScrollView>
     {audioBlocked ? <Pressable onPress={enableAudio} style={styles.audioPrompt}><Text style={styles.controlText}>Tap to enable call audio</Text></Pressable> : null}
-    {starting ? <Text style={styles.status}>Connecting your microphone{mediaType === 'video' ? ' and camera' : ''}…</Text> : null}
+    <Text style={styles.status}>●  {starting ? `Starting microphone${mediaType === 'video' ? ' and camera' : ''}…` : connectionState === 'connected' ? 'Connected' : connectionState === 'failed' ? 'Connection failed · check the error above' : connectionState === 'connecting' ? 'Connecting to participants…' : 'Waiting for other participants'}  ·  Mic {localStream ? muted ? 'off' : 'on' : 'starting'}{mediaType === 'video' ? `  ·  Camera ${localStream ? cameraOff ? 'off' : 'on' : 'starting'}` : ''}</Text>
     <View style={styles.controls}>
       <Pressable onPress={onToggleMute} style={styles.control}><Text style={styles.controlText}>{muted ? 'Turn mic on' : 'Mute mic'}</Text></Pressable>
       {mediaType === 'video' ? <Pressable onPress={onToggleCamera} style={styles.control}><Text style={styles.controlText}>{cameraOff ? 'Turn camera on' : 'Turn camera off'}</Text></Pressable> : null}

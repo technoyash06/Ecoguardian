@@ -13,6 +13,7 @@ export default function useGroupMeetingCall({ supabase, user, meeting, mediaType
   const [participants, setParticipants] = useState([]);
   const [localStream, setLocalStream] = useState(null);
   const [remoteStreams, setRemoteStreams] = useState({});
+  const [connectionStates, setConnectionStates] = useState({});
   const [error, setError] = useState('');
   const [starting, setStarting] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -40,6 +41,7 @@ export default function useGroupMeetingCall({ supabase, user, meeting, mediaType
     const peer = peers.current.get(peerId);
     try { peer?.close?.(); } catch { /* The connection may already be closed. */ }
     peers.current.delete(peerId);
+    setConnectionStates((current) => { const next = { ...current }; delete next[peerId]; return next; });
     setRemoteStreams((current) => { const next = { ...current }; delete next[peerId]; return next; });
   }, []);
 
@@ -48,6 +50,7 @@ export default function useGroupMeetingCall({ supabase, user, meeting, mediaType
     if (existing) return existing;
     const peer = createPeerConnection();
     peers.current.set(peerId, peer);
+    setConnectionStates((current) => ({ ...current, [peerId]: 'connecting' }));
     localMedia?.getTracks?.().forEach((track) => peer.addTrack(track, localMedia));
     peer.ontrack = (event) => {
       const remote = event.streams?.[0];
@@ -59,7 +62,9 @@ export default function useGroupMeetingCall({ supabase, user, meeting, mediaType
       }
     };
     peer.onconnectionstatechange = () => {
-      if (peer.connectionState === 'failed') setError('Could not reach another device. Check both internet connections and rejoin; some networks block direct calls and need a call relay.');
+      const nextState = peer.connectionState || 'connecting';
+      setConnectionStates((current) => ({ ...current, [peerId]: nextState === 'disconnected' ? 'reconnecting' : nextState }));
+      if (nextState === 'failed') setError('Could not reach another device. Check both internet connections and rejoin; some networks block direct calls and need a call relay.');
     };
     return peer;
   }, [sendSignal]);
@@ -110,6 +115,7 @@ export default function useGroupMeetingCall({ supabase, user, meeting, mediaType
     setError('');
     setStarting(true);
     setRemoteStreams({});
+    setConnectionStates({});
 
     const loadParticipants = async () => {
       const { data, error: rosterError } = await supabase.from('meeting_participants')
@@ -197,5 +203,12 @@ export default function useGroupMeetingCall({ supabase, user, meeting, mediaType
     setCameraOff(next);
   }, [cameraOff]);
 
-  return { participants, localStream, remoteStreams, error, starting, muted, cameraOff, toggleMute, toggleCamera };
+  const peerStates = Object.values(connectionStates);
+  const connectionState = starting ? 'connecting'
+    : peerStates.includes('connected') ? 'connected'
+      : peerStates.includes('failed') ? 'failed'
+        : peerStates.some((state) => ['new', 'connecting', 'reconnecting'].includes(state)) ? 'connecting'
+          : 'waiting';
+
+  return { participants, localStream, remoteStreams, error, starting, muted, cameraOff, connectionState, toggleMute, toggleCamera };
 }
