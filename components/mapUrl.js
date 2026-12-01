@@ -29,7 +29,7 @@ const CITY_CENTERS = [
 
 export function mapCenterForCity(city) {
   const normalized = String(city || '').trim().toLocaleLowerCase('en-IN');
-  if (!normalized) return NOIDA_CENTER;
+  if (!normalized) return null;
   const match = CITY_CENTERS.find(({ aliases }) => aliases.some((alias) => normalized === alias || normalized.startsWith(`${alias},`) || normalized.startsWith(`${alias} `)));
   return match?.center || null;
 }
@@ -44,6 +44,20 @@ export function hasValidCoordinates(latitude, longitude) {
   return Number.isFinite(lat) && Number.isFinite(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 && !(lat === 0 && lon === 0);
 }
 
+// Round coordinates to a grid measured in metres before sending a location to
+// an OSM-backed service. The exact GPS fix remains local to the app.
+export function roundCoordinatesToMeters(latitude, longitude, gridMeters = 50) {
+  const lat = Number(latitude);
+  const lon = Number(longitude);
+  if (!hasValidCoordinates(lat, lon)) return null;
+  const stepLat = gridMeters / 111320;
+  const stepLon = gridMeters / Math.max(1000, 111320 * Math.cos((lat * Math.PI) / 180));
+  return {
+    latitude: Number((Math.round(lat / stepLat) * stepLat).toFixed(6)),
+    longitude: Number((Math.round(lon / stepLon) * stepLon).toFixed(6)),
+  };
+}
+
 const PLACE_SEARCH_ENDPOINT = 'https://photon.komoot.io/api/';
 const placeCache = new Map();
 let nextPlaceSearchAt = 0;
@@ -51,9 +65,8 @@ let nextPlaceSearchAt = 0;
 export async function searchPlaces(query, near = null) {
   const normalized = String(query || '').trim();
   if (normalized.length < 2) return [];
-  const cacheBias = hasValidCoordinates(near?.latitude, near?.longitude)
-    ? `${Number(near.latitude).toFixed(1)},${Number(near.longitude).toFixed(1)}`
-    : '';
+  const roundedNear = roundCoordinatesToMeters(near?.latitude, near?.longitude, 50);
+  const cacheBias = roundedNear ? `${roundedNear.latitude},${roundedNear.longitude}` : '';
   const cacheKey = `${normalized.toLocaleLowerCase('en')}|${cacheBias}`;
   if (placeCache.has(cacheKey)) return placeCache.get(cacheKey);
 
@@ -64,9 +77,9 @@ export async function searchPlaces(query, near = null) {
   if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
 
   const params = new URLSearchParams({ q: normalized, limit: '5', lang: 'en' });
-  if (hasValidCoordinates(near?.latitude, near?.longitude)) {
-    params.set('lat', String(near.latitude));
-    params.set('lon', String(near.longitude));
+  if (roundedNear) {
+    params.set('lat', String(roundedNear.latitude));
+    params.set('lon', String(roundedNear.longitude));
     params.set('zoom', '10');
     params.set('location_bias_scale', '0.1');
   }
@@ -97,10 +110,11 @@ export function buildRescueMapHtml({ center, reports = [], userLocation = null }
     type: htmlEscape(report.type || 'Rescue report'), priority: htmlEscape(report.priority || 'Needs help'),
     locationApproximate: !!report.locationApproximate,
   }));
+  const roundedUserLocation = roundCoordinatesToMeters(userLocation?.latitude, userLocation?.longitude, 50);
   const data = {
     center: hasValidCoordinates(center?.latitude, center?.longitude) ? [Number(center.latitude), Number(center.longitude)] : null,
     reports: reportPins,
-    user: hasValidCoordinates(userLocation?.latitude, userLocation?.longitude) ? [Number(userLocation.latitude), Number(userLocation.longitude)] : null,
+    user: roundedUserLocation ? [roundedUserLocation.latitude, roundedUserLocation.longitude] : null,
   };
   const safeData = JSON.stringify(data).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
   return `<!doctype html>
@@ -109,6 +123,6 @@ export function buildRescueMapHtml({ center, reports = [], userLocation = null }
 <style>html,body,#map{height:100%;width:100%;margin:0;padding:0;background:#eaf1e7}.leaflet-container{font:13px Arial,sans-serif}.pin{display:block;width:20px;height:20px;border:3px solid white;border-radius:50%;box-shadow:0 2px 7px #263b2a99}.report-pin{background:#d84f46}.user-pin{background:#258a50;width:18px;height:18px;box-shadow:0 0 0 5px #258a5033,0 2px 7px #263b2a99}.leaflet-popup-content{line-height:1.45}.leaflet-popup-content strong{color:#183d2d}.directions-link{display:inline-block;margin-top:7px;padding:6px 10px;border-radius:8px;background:#183d2d;color:#fff;font-weight:700;text-decoration:none}</style></head>
 <body><div id="map"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script>(function(){const data=${safeData};const fallback=[20.5937,78.9629];const map=L.map('map',{zoomControl:true,scrollWheelZoom:true});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'}).addTo(map);const red=L.divIcon({className:'',html:'<span class="pin report-pin"></span>',iconSize:[26,26],iconAnchor:[13,13]});const green=L.divIcon({className:'',html:'<span class="pin user-pin"></span>',iconSize:[26,26],iconAnchor:[13,13]});const points=[];data.reports.forEach(function(report){const point=[report.latitude,report.longitude];points.push(point);const destination=encodeURIComponent(point.join(','));const origin=data.user?'&origin='+encodeURIComponent(data.user.join(',')):'';const directionsUrl='https://www.google.com/maps/dir/?api=1&destination='+destination+origin;const directions='<br><a class="directions-link" href="'+htmlEscape(directionsUrl)+'" target="_blank" rel="noopener noreferrer" onclick="if(window.ReactNativeWebView){window.ReactNativeWebView.postMessage(JSON.stringify({type:\'openDirections\',url:this.href}));return false;}">Get directions ↗</a>';L.marker(point,{icon:red}).addTo(map).bindPopup('<strong>'+report.name+'</strong><br>'+report.type+(report.place?'<br>'+report.place:'')+(report.locationApproximate?'<br><em>Approximate place center, not exact animal GPS</em>':'')+'<br>'+report.priority+directions)});if(data.user){points.push(data.user);L.marker(data.user,{icon:green,zIndexOffset:1000}).addTo(map).bindPopup('<strong>You are here</strong><br>Your location is only shown on this device.')}if(data.center){map.setView(data.center,14)}else if(points.length===1){map.setView(points[0],14)}else if(points.length>1){map.fitBounds(L.latLngBounds(points),{padding:[24,24],maxZoom:14})}else{map.setView(fallback,4)}setTimeout(function(){map.invalidateSize()},120)})()</script></body></html>`;
+<script>(function(){const data=${safeData};const fallback=[20.5937,78.9629];const map=L.map('map',{zoomControl:true,scrollWheelZoom:true});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'}).addTo(map);const red=L.divIcon({className:'',html:'<span class="pin report-pin"></span>',iconSize:[26,26],iconAnchor:[13,13]});const green=L.divIcon({className:'',html:'<span class="pin user-pin"></span>',iconSize:[26,26],iconAnchor:[13,13]});const points=[];data.reports.forEach(function(report){const point=[report.latitude,report.longitude];points.push(point);const destination=encodeURIComponent(point.join(','));const origin=data.user?'&origin='+encodeURIComponent(data.user.join(',')):'';const directionsUrl='https://www.google.com/maps/dir/?api=1&destination='+destination+origin;const directions='<br><a class="directions-link" href="'+htmlEscape(directionsUrl)+'" target="_blank" rel="noopener noreferrer" onclick="if(window.ReactNativeWebView){window.ReactNativeWebView.postMessage(JSON.stringify({type:\'openDirections\',url:this.href}));return false;}">Get directions ↗</a>';L.marker(point,{icon:red}).addTo(map).bindPopup('<strong>'+report.name+'</strong><br>'+report.type+(report.place?'<br>'+report.place:'')+(report.locationApproximate?'<br><em>Approximate place center, not exact animal GPS</em>':'')+'<br>'+report.priority+directions)});if(data.user){points.push(data.user);L.marker(data.user,{icon:green,zIndexOffset:1000}).addTo(map).bindPopup('<strong>You are here</strong><br>This map location is rounded to about 50 m. Exact GPS stays in EcoGuardian unless you choose directions.')}if(data.center){map.setView(data.center,14)}else if(points.length===1){map.setView(points[0],14)}else if(points.length>1){map.fitBounds(L.latLngBounds(points),{padding:[24,24],maxZoom:14})}else{map.setView(fallback,4)}setTimeout(function(){map.invalidateSize()},120)})()</script></body></html>`;
 }
 

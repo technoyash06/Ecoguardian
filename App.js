@@ -188,7 +188,7 @@ export default function App() {
   const [reportOpen, setReportOpen] = useState(false);
   const [reportType, setReportType] = useState('');
   const [reportSpecies, setReportSpecies] = useState('');
-  const [reportLocation, setReportLocation] = useState('Noida, India');
+  const [reportLocation, setReportLocation] = useState('');
   const [reportAction, setReportAction] = useState('Needs rescue advice');
   const [reportAmount, setReportAmount] = useState('1');
   const [reportDescription, setReportDescription] = useState('');
@@ -344,7 +344,7 @@ export default function App() {
   }, [userId, profileReloadKey]);
 
   useEffect(() => {
-    if (!reportOpen) setReportLocation(userProfile?.city?.trim() || 'Noida, India');
+    if (!reportOpen) setReportLocation(userProfile?.city?.trim() || '');
   }, [userProfile?.city, reportOpen]);
 
   useEffect(() => {
@@ -648,21 +648,27 @@ export default function App() {
     } finally { setLocationBusy(false); }
   };
 
-  const showCurrentMapLocation = async () => {
+  const showCurrentMapLocation = async (options = {}) => {
+    const forHelpSearch = !!options?.forHelpSearch;
     setMapLocationBusy(true);
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (!permission.granted) {
         Alert.alert('Location permission needed', 'Allow location while using EcoGuardian to show your own green map marker. It stays on this device and is not shared with the rescue report.');
-        return;
+        return null;
       }
       const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      setCurrentMapLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+      const exactLocation = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+      setCurrentMapLocation(exactLocation);
       setMapSearchPlace(null);
       setSelectedMapReportId('');
-      notify('Your green location marker is shown on this device only.');
+      notify(forHelpSearch
+        ? 'Your city-wide help search uses a location rounded to about 1 km; exact GPS stays in EcoGuardian.'
+        : 'The map uses a location rounded to about 50 metres. Exact GPS stays in EcoGuardian unless you choose Directions.');
+      return exactLocation;
     } catch {
       Alert.alert('Could not get your location', 'Check location services and try again. You can still search for a place.');
+      return null;
     } finally { setMapLocationBusy(false); }
   };
 
@@ -692,7 +698,7 @@ export default function App() {
     setReports((current) => [next, ...current]);
     recordActivity('report submitted', 5);
     setReportOpen(false);
-    setReportType(''); setReportSpecies(''); setReportLocation(userProfile?.city?.trim() || 'Noida, India'); setReportAction('Needs rescue advice'); setReportAmount('1'); setReportDescription(''); setReportPhoto(''); setReportPhotoBase64(''); setReportCoordinates(null);
+    setReportType(''); setReportSpecies(''); setReportLocation(userProfile?.city?.trim() || ''); setReportAction('Needs rescue advice'); setReportAmount('1'); setReportDescription(''); setReportPhoto(''); setReportPhotoBase64(''); setReportCoordinates(null);
     setSelectedMapReportId(next.id);
     setTab('Rescue');
     if (liveConnected && safetyPrivacyReady) {
@@ -782,7 +788,7 @@ export default function App() {
   const renderHeader = () => (
     <View style={styles.topHeader}>
       <View style={styles.brandRow}><View style={styles.brandMark}><Text style={styles.brandMarkText}>✳</Text></View><Text style={styles.brandName}>EcoGuardian</Text></View>
-      <View style={styles.headerActions}><View style={styles.locationPill}><Text style={styles.locationText}>⌖  {userProfile?.city || 'Noida'}</Text></View><Pressable onPress={() => { setTab('Impact'); setImpactTab('Friends'); }} style={styles.notificationButton} accessibilityLabel="Open friends and messages"><Text style={{ fontSize: 18 }}>✉</Text></Pressable><Pressable onPress={openGuide} style={styles.guideHelpButton} accessibilityRole="button" accessibilityLabel="Open the EcoGuardian app guide"><Text style={styles.guideHelpText}>?</Text></Pressable><Pressable onPress={() => { setImpactTab('About'); setTab('Impact'); }} accessibilityLabel="Open your impact profile"><ProfileAvatar profile={userProfile} size={34} style={styles.headerAvatar} /></Pressable></View>
+      <View style={styles.headerActions}><View style={styles.locationPill}><Text style={styles.locationText}>⌖  {userProfile?.city || 'Choose city'}</Text></View><Pressable onPress={() => { setTab('Impact'); setImpactTab('Friends'); }} style={styles.notificationButton} accessibilityLabel="Open friends and messages"><Text style={{ fontSize: 18 }}>✉</Text></Pressable><Pressable onPress={openGuide} style={styles.guideHelpButton} accessibilityRole="button" accessibilityLabel="Open the EcoGuardian app guide"><Text style={styles.guideHelpText}>?</Text></Pressable><Pressable onPress={() => { setImpactTab('About'); setTab('Impact'); }} accessibilityLabel="Open your impact profile"><ProfileAvatar profile={userProfile} size={34} style={styles.headerAvatar} /></Pressable></View>
     </View>
   );
 
@@ -805,8 +811,8 @@ export default function App() {
         <Pressable onPress={() => setTab('Game')} style={[styles.quickLink, styles.quickLinkGame]}><Text style={styles.quickIcon}>🎮</Text><Text style={styles.quickTitle}>EcoGuardian game</Text><Text style={styles.quickSub}>Play the wildlife trail</Text></Pressable>
       </View>
       <View style={styles.sectionBlock}>
-        <SectionHeading title="Trusted local help" subtitle={`Official-contact-checked rescue groups, vets, and wildlife responders near ${userProfile?.city || 'Noida'}`} action="Find help" onAction={() => { setRescueView('Help'); setTab('Rescue'); }} />
-        <View style={styles.mapNotice}><Text style={styles.mapNoticeIcon}>☎</Text><View style={{ flex: 1 }}><Text style={styles.mapNoticeTitle}>Call or open directions</Text><Text style={styles.mapNoticeText}>Directory contacts are checked against each organisation’s own website. Call first to confirm response area and availability.</Text></View><AppButton small variant="dark" onPress={() => { setRescueView('Help'); setTab('Rescue'); }}>Open</AppButton></View>
+        <SectionHeading title="Animal help in your city" subtitle={`Search the whole mapped city boundary${userProfile?.city ? ` · ${userProfile.city}` : ''}`} action="Find help" onAction={() => { setRescueView('Help'); setTab('Rescue'); }} />
+        <View style={styles.mapNotice}><Text style={styles.mapNoticeIcon}>☎</Text><View style={{ flex: 1 }}><Text style={styles.mapNoticeTitle}>Search any city</Text><Text style={styles.mapNoticeText}>Find veterinary clinics and rescue stations across a city, then call or open directions.</Text></View><AppButton small variant="dark" onPress={() => { setRescueView('Help'); setTab('Rescue'); }}>Open</AppButton></View>
       </View>
       <View style={styles.guardianBar}><Text style={styles.guardianIcon}>🛟</Text><View style={{ flex: 1 }}><Text style={styles.guardianTitle}>ECOGUARDIAN FIELD GUIDE</Text><Text style={styles.guardianText}>Keep a safe distance. A clear photo and a GPS pin help trained rescuers respond.</Text></View><Pressable onPress={() => { setReportType('Injured animal'); setReportOpen(true); }} style={styles.guardianButton}><Text style={styles.guardianButtonText}>Report  →</Text></Pressable></View>
       <View style={styles.sectionBlock}>
@@ -832,7 +838,7 @@ export default function App() {
     if (rescueView === 'Help') return <>
       <PageIntro eyebrow="ECOGUARDIAN · LOCAL SUPPORT" title="Trusted local help" text="Find a rescue group, veterinary clinic, or wildlife response team for your community." />
       {viewTabs}
-      <TrustedHelpDirectory city={userProfile?.city || 'Noida'} location={currentMapLocation} locationBusy={mapLocationBusy} onUseLocation={showCurrentMapLocation} onNotice={notify} />
+      <TrustedHelpDirectory city={userProfile?.city || ''} location={currentMapLocation} locationBusy={mapLocationBusy} onUseLocation={showCurrentMapLocation} onNotice={notify} />
     </>;
     return (
     <>
@@ -840,7 +846,7 @@ export default function App() {
       {viewTabs}
       <View style={styles.filterRow}><FilterChip label={`All · ${reports.length}`} active={rescueFilter === 'All'} onPress={() => setRescueFilter('All')} /><FilterChip label="Needs help" active={rescueFilter === 'Needs help'} onPress={() => setRescueFilter('Needs help')} /><FilterChip label="With a rescuer" active={rescueFilter === 'With a rescuer'} onPress={() => setRescueFilter('With a rescuer')} /><FilterChip label="Resolved" active={rescueFilter === 'Resolved'} onPress={() => setRescueFilter('Resolved')} /></View>
       <PlaceSearch value={mapSearchQuery} onChangeText={setMapSearchQuery} onSelect={chooseMapPlace} near={currentMapLocation || profileMapCenter} />
-      <Text style={styles.mapSearchPrivacy}>Search terms go to Photon for place lookup. Don’t enter a private home address.</Text>
+      <Text style={styles.mapSearchPrivacy}>Search terms go to Photon. Location bias and your green map marker are rounded to about 50 metres before an OSM lookup. Don’t enter a private home address.</Text>
       <Pressable onPress={showCurrentMapLocation} disabled={mapLocationBusy} style={({ pressed }) => [styles.mapLocationButton, pressed && styles.pressed, mapLocationBusy && { opacity: 0.65 }]}>
         <Text style={styles.mapLocationDot}>●</Text><Text style={styles.mapLocationButtonText}>{mapLocationBusy ? 'Finding your location…' : currentMapLocation ? 'Refresh my location' : 'Show my current location'}</Text>
       </Pressable>
@@ -1001,7 +1007,7 @@ export default function App() {
               <Text style={styles.formLabel}>What kind of help is needed?</Text>
               <View style={styles.typeGrid}>{['Injured animal', 'Immediate danger', 'Lost or found pet', 'Wildlife sighting', 'Foster needed'].map((type) => <Pressable key={type} onPress={() => setReportType(type)} style={[styles.typeChip, reportType === type && styles.typeChipActive]}><Text style={[styles.typeChipText, reportType === type && styles.typeChipTextActive]}>{type}</Text></Pressable>)}</View>
               <Text style={styles.formLabel}>Animal, if known</Text><TextInput value={reportSpecies} onChangeText={setReportSpecies} placeholder="e.g. dog, bird, unsure" placeholderTextColor="#8B958D" style={styles.input} />
-              <Text style={styles.formLabel}>Location</Text><PlaceSearch value={reportLocation} onChangeText={(value) => { setReportLocation(value.slice(0, 120)); setReportCoordinates(null); }} onSelect={(place) => setReportCoordinates({ latitude: place.latitude, longitude: place.longitude, source: 'search', publicArea: place.detail || 'Approximate area' })} near={profileMapCenter} placeholder="Search e.g. Jibhi, Kullu" />
+              <Text style={styles.formLabel}>Location</Text><PlaceSearch value={reportLocation} onChangeText={(value) => { setReportLocation(value.slice(0, 120)); setReportCoordinates(null); }} onSelect={(place) => setReportCoordinates({ latitude: place.latitude, longitude: place.longitude, source: 'search', publicArea: place.detail || 'Approximate area' })} near={profileMapCenter} placeholder="Search a city, landmark, or area" />
               <Pressable onPress={captureReportLocation} disabled={locationBusy} style={({ pressed }) => [styles.gpsButton, pressed && styles.pressed, locationBusy && { opacity: 0.6 }]}><Text style={styles.gpsButtonIcon}>{reportCoordinates ? '✓' : '⌖'}</Text><Text style={styles.gpsButtonText}>{locationBusy ? 'Finding your location…' : reportCoordinates?.source === 'search' ? 'Replace place pin with precise GPS' : reportCoordinates ? 'GPS pin attached · refresh location' : 'Get my precise location'}</Text></Pressable>
               {reportCoordinates ? <View style={styles.gpsPinCard}><Text style={styles.gpsPinIcon}>📍</Text><View style={{ flex: 1 }}><Text style={styles.gpsPinTitle}>{reportCoordinates.source === 'search' ? 'Place pin selected' : 'GPS pin attached'}</Text><Text style={styles.gpsPinCoords}>{reportCoordinates.latitude.toFixed(5)}, {reportCoordinates.longitude.toFixed(5)}{reportCoordinates.source === 'search' ? ' · approximate place center; use GPS for exact animal location' : ` · approx. ${Math.round(reportCoordinates.accuracy || 0)} m accuracy`}</Text></View><Pressable onPress={() => setReportCoordinates(null)}><Text style={styles.removePhoto}>Remove</Text></Pressable></View> : null}
               <Text style={styles.privacyNote}>Search sends the place name to Photon. Choose a public landmark or neighborhood; use GPS for the rescue pin. The public map shows only an approximate area and broad area label. Your full location label and exact pin are limited to you and active helpers. Your own live location is never tracked.</Text>

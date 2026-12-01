@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { hasValidCoordinates } from './mapUrl';
+import { findCitywideHelp } from './localHelpSearch';
 
 // Contact details below were checked against each organisation's own contact page
 // on 1 November 2026. The badge means the contact was source-checked; it is not
@@ -80,8 +81,16 @@ async function openExternal(url, onNotice) {
 export default function TrustedHelpDirectory({ city, location, locationBusy = false, onUseLocation, onNotice }) {
   const [filter, setFilter] = useState('All');
   const [query, setQuery] = useState('');
-  const cityName = String(city || 'Noida').trim() || 'Noida';
-  const cityKey = normalize(cityName);
+  const [communityListings, setCommunityListings] = useState([]);
+  const [communityCity, setCommunityCity] = useState('');
+  const [communityBusy, setCommunityBusy] = useState(false);
+  const [communityMessage, setCommunityMessage] = useState('');
+  const [cityQuery, setCityQuery] = useState('');
+  const [countryQuery, setCountryQuery] = useState('');
+  const cityName = String(city || '').trim() || 'your city';
+  const selectedCityName = cityQuery.trim() && countryQuery.trim() ? `${cityQuery.trim()}, ${countryQuery.trim()}` : '';
+  const hasPartialCity = !!cityQuery.trim() !== !!countryQuery.trim();
+  const cityKey = normalize(selectedCityName || cityName);
   const localContacts = useMemo(() => TRUSTED_CONTACTS.filter((item) => item.coverage.some((area) => cityKey.includes(normalize(area)))), [cityKey]);
   const visibleContacts = useMemo(() => {
     const term = normalize(query);
@@ -89,24 +98,113 @@ export default function TrustedHelpDirectory({ city, location, locationBusy = fa
       item.name, item.category, item.location, item.availability, item.services,
     ].join(' ')).includes(term)));
   }, [filter, localContacts, query]);
+  const visibleCommunityListings = useMemo(() => {
+    const term = normalize(query);
+    return communityListings.filter((item) => categoryMatches(item, filter) && (!term || normalize([
+      item.name, item.category, item.location, item.availability, item.services,
+    ].join(' ')).includes(term)));
+  }, [communityListings, filter, query]);
   const routeOrigin = hasValidCoordinates(location?.latitude, location?.longitude)
     ? `&origin=${encodeURIComponent(`${location.latitude},${location.longitude}`)}` : '';
 
   const callNumber = (phone) => openExternal(`tel:${phone}`, onNotice);
-  const openDirections = (item) => openExternal(
-    `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(item.directions)}${routeOrigin}`,
-    onNotice,
-  );
+  const openDirections = (item) => {
+    const destination = hasValidCoordinates(item.latitude, item.longitude)
+      ? `${item.latitude},${item.longitude}` : item.directions;
+    return openExternal(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}${routeOrigin}`, onNotice);
+  };
+
+  const findHelpAcrossCity = async () => {
+    setCommunityBusy(true);
+    setCommunityMessage(selectedCityName ? 'Resolving the chosen city and checking its mapped boundary…' : 'Finding your location and checking the mapped city boundary…');
+    setCommunityListings([]);
+    try {
+      if (hasPartialCity) throw new Error('Enter both a city and country, or clear both fields to search around your current location.');
+      let searchLocation = null;
+      if (!selectedCityName) {
+        searchLocation = onUseLocation
+          ? await onUseLocation({ forHelpSearch: true })
+          : location;
+        if (!hasValidCoordinates(searchLocation?.latitude, searchLocation?.longitude)) {
+          throw new Error('Location was not available. Allow location while using EcoGuardian, or type a city name.');
+        }
+      }
+      setCommunityMessage(`Searching veterinary clinics and animal rescue stations across ${selectedCityName || 'your current city'}…`);
+      const result = await findCitywideHelp(searchLocation, selectedCityName);
+      setCommunityCity(result.cityName);
+      setCommunityListings(result.listings);
+      setCommunityMessage(result.listings.length
+        ? `${result.listings.length} community-mapped listing${result.listings.length === 1 ? '' : 's'} found across ${result.cityName}.`
+        : `No mapped veterinary clinics or animal rescue stations were found inside ${result.cityName}'s city boundary.`);
+    } catch (error) {
+      setCommunityMessage(error?.message || 'City-wide help search is unavailable right now. Please try again.');
+    } finally {
+      setCommunityBusy(false);
+    }
+  };
 
   return (
     <View>
       <View style={styles.introCard}>
         <View style={styles.introIcon}><Text style={styles.introIconText}>✚</Text></View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.introTitle}>Local contacts for {cityName}</Text>
-          <Text style={styles.introText}>Contact details are checked against each organisation’s own website. Service area, hours and capacity can change, so call before travelling.</Text>
+          <Text style={styles.introTitle}>Animal help near you or in a chosen city</Text>
+          <Text style={styles.introText}>Leave both fields blank to search the whole city around your current location. Or enter a city and country to search that city’s full mapped boundary.</Text>
         </View>
       </View>
+
+      <TextInput
+        value={cityQuery}
+        onChangeText={(value) => { setCityQuery(value); setCommunityListings([]); setCommunityMessage(''); }}
+        placeholder="City, e.g. Jibhi"
+        placeholderTextColor="#8B958D"
+        style={styles.search}
+        autoCapitalize="words"
+        accessibilityLabel="City for whole-city animal help search"
+      />
+      <TextInput
+        value={countryQuery}
+        onChangeText={(value) => { setCountryQuery(value); setCommunityListings([]); setCommunityMessage(''); }}
+        placeholder="Country, e.g. India"
+        placeholderTextColor="#8B958D"
+        style={styles.search}
+        autoCapitalize="words"
+        accessibilityLabel="Country for whole-city animal help search"
+      />
+
+      <Pressable onPress={findHelpAcrossCity} disabled={communityBusy || locationBusy} style={({ pressed }) => [styles.findCityButton, pressed && styles.pressed, (communityBusy || locationBusy) && styles.disabled]} accessibilityRole="button" accessibilityLabel="Find animal help across your city">
+        <Text style={styles.findCityIcon}>⌖</Text>
+        <Text style={styles.findCityText}>{communityBusy ? 'Searching the city…' : hasPartialCity ? 'Enter city and country' : `Find help across ${selectedCityName || 'my current city'}`}</Text>
+      </Pressable>
+      <Text style={styles.privacyNote}>{selectedCityName ? 'The city and country are sent to Photon to locate the chosen city boundary; your device GPS is not used for this search. For current-location search, EcoGuardian sends an approximate point rounded to about 1 km to identify the city. Exact GPS stays in EcoGuardian unless you tap Directions. No background tracking.' : 'Leave both city fields empty to search your current city. EcoGuardian sends an approximate location rounded to about 1 km to identify it, then searches the whole mapped city boundary. Exact GPS stays in EcoGuardian unless you tap Directions. No background tracking.'}</Text>
+      {communityMessage ? <View style={styles.searchStatus}><Text style={styles.searchStatusText}>{communityMessage}</Text></View> : null}
+      {visibleCommunityListings.length ? <>
+        <Text style={styles.communityHeading}>COMMUNITY MAP LISTINGS · {communityCity.toLocaleUpperCase('en')}</Text>
+        {visibleCommunityListings.slice(0, 100).map((item) => (
+          <View key={item.id} style={styles.card}>
+            <View style={styles.cardTop}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.category}>{item.category.toLocaleUpperCase('en-IN')} · OPENSTREETMAP</Text>
+                <Text style={styles.name}>{item.name}</Text>
+                <Text style={styles.address}>⌖  {item.location}</Text>
+                <Text style={styles.distance}>{item.distanceKm < 1 ? `${Math.round(item.distanceKm * 1000)} m from your approximate search point` : `${item.distanceKm.toFixed(1)} km from your approximate search point`}</Text>
+              </View>
+              <View style={styles.communityBadge}><Text style={styles.communityBadgeText}>COMMUNITY{ '\n' }LISTING</Text></View>
+            </View>
+            <View style={styles.details}>
+              {item.phone ? <Text style={styles.phone}>☎  {item.phone}</Text> : <Text style={styles.altPhone}>Phone not listed</Text>}
+              <Text style={styles.hours}>◷  {item.availability}</Text>
+              <Text style={styles.services}>{item.services}</Text>
+            </View>
+            <View style={styles.actions}>
+              {item.phone ? <Pressable onPress={() => callNumber(item.phone)} style={({ pressed }) => [styles.actionPrimary, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Call ${item.name}`}><Text style={styles.actionPrimaryText}>☎  Call</Text></Pressable> : null}
+              <Pressable onPress={() => openDirections(item)} style={({ pressed }) => [styles.actionSecondary, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={`Directions to ${item.name}`}><Text style={styles.actionSecondaryText}>↗  Directions</Text></Pressable>
+              <Pressable onPress={() => openExternal(item.website || item.source, onNotice)} style={styles.sourceButton} accessibilityRole="link" accessibilityLabel={`Open map source for ${item.name}`}><Text style={styles.sourceButtonText}>{item.website ? 'Website ↗' : 'Map source ↗'}</Text></Pressable>
+            </View>
+          </View>
+        ))}
+        {visibleCommunityListings.length > 100 ? <Text style={styles.limitNote}>Showing the 100 closest matching listings inside the city boundary. Change the search or category to narrow them down.</Text> : null}
+      </> : null}
 
       <Pressable onPress={onUseLocation} disabled={!onUseLocation || locationBusy} style={({ pressed }) => [styles.locationButton, pressed && styles.pressed, locationBusy && styles.disabled]}>
         <Text style={styles.locationIcon}>●</Text>
@@ -156,12 +254,12 @@ export default function TrustedHelpDirectory({ city, location, locationBusy = fa
       )) : (
         <View style={styles.emptyCard}>
           <Text style={styles.emptyIcon}>⌖</Text>
-          <Text style={styles.emptyTitle}>{localContacts.length ? 'No matches in this category' : `No verified directory entries for ${cityName} yet`}</Text>
-          <Text style={styles.emptyText}>{localContacts.length ? 'Try another filter or search for a different service.' : 'The directory is currently curated for Noida and Delhi NCR. Update your profile city to see matching contacts; we do not label out-of-area contacts as local.'}</Text>
+          <Text style={styles.emptyTitle}>{localContacts.length ? 'No matches in this category' : `No contact-checked directory entries for ${cityName} yet`}</Text>
+          <Text style={styles.emptyText}>{localContacts.length ? 'Try another filter or search for a different service.' : 'Choose a city above and search its full mapped boundary for public OpenStreetMap listings.'}</Text>
         </View>
       )}
 
-      <Text style={styles.footer}>“Contact checked” confirms the listed number and service details were found on the organisation’s official page. It does not guarantee availability, response time, licensing status, cost, or endorsement by EcoGuardian.</Text>
+      <Text style={styles.footer}>“Contact checked” means details were found on an organisation’s own page; it is not a guarantee of availability or endorsement. Community map listings come from OpenStreetMap, are not independently verified, and may be incomplete or outdated. OpenStreetMap public services can be temporarily busy.</Text>
     </View>
   );
 }
@@ -176,6 +274,17 @@ const styles = StyleSheet.create({
   locationIcon: { color: '#29834D', fontSize: 12, marginRight: 7 },
   locationButtonText: { color: '#365E3F', fontSize: 10, fontWeight: '800' },
   locationNote: { color: '#879289', fontSize: 9, lineHeight: 12, marginBottom: 10 },
+  findCityButton: { minHeight: 43, borderRadius: 12, backgroundColor: '#183D2D', paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 5 },
+  findCityIcon: { color: '#D8F078', fontSize: 17, fontWeight: '900', marginRight: 8 },
+  findCityText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
+  privacyNote: { color: '#879289', fontSize: 9, lineHeight: 13, marginBottom: 8 },
+  searchStatus: { backgroundColor: '#F0F6EE', borderRadius: 10, padding: 9, marginBottom: 9 },
+  searchStatusText: { color: '#3A6244', fontSize: 10, lineHeight: 14, fontWeight: '700' },
+  communityHeading: { color: '#6C806D', fontSize: 9, fontWeight: '900', letterSpacing: 0.7, marginBottom: 8, marginTop: 2 },
+  communityBadge: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFF4D7', borderRadius: 10, paddingHorizontal: 7, paddingVertical: 7, marginLeft: 8 },
+  communityBadgeText: { color: '#90620A', fontSize: 7, fontWeight: '900', letterSpacing: 0.3, textAlign: 'center' },
+  distance: { color: '#69806A', fontSize: 9, fontWeight: '700', marginTop: 4 },
+  limitNote: { color: '#79867C', fontSize: 9, lineHeight: 13, marginTop: -4, marginBottom: 9 },
   search: { minHeight: 42, borderRadius: 11, borderWidth: 1, borderColor: '#E2E8DE', backgroundColor: '#FFFFFF', paddingHorizontal: 11, color: '#26392D', fontSize: 11, marginBottom: 9 },
   filterRow: { flexDirection: 'row', alignItems: 'center', paddingBottom: 10 },
   filterChip: { borderRadius: 18, borderWidth: 1, borderColor: '#DDE5DA', backgroundColor: '#FFFFFF', paddingVertical: 7, paddingHorizontal: 10, marginRight: 6 },
