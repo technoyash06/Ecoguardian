@@ -1,0 +1,62 @@
+name: Publish EcoGuardian 1.8.6 public downloads
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/publish-public-release-1.8.6.yml
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    name: Publish Windows and Mac installers
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download Windows installer artifact
+        uses: actions/download-artifact@v7.0.2
+        with:
+          name: EcoGuardian-Windows-1.8.6-x64-unsigned
+          path: release-assets/windows
+          repository: ${{ github.repository }}
+          run-id: 46658314267
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download Mac installer artifact
+        uses: actions/download-artifact@v7.0.2
+        with:
+          name: EcoGuardian-macOS-1.8.6-universal-unsigned
+          path: release-assets/mac
+          repository: ${{ github.repository }}
+          run-id: 46658314165
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify installer files
+        shell: bash
+        run: |
+          test -s release-assets/windows/EcoGuardian-Setup-1.8.6-x64.exe
+          test -s release-assets/mac/EcoGuardian-macOS-1.8.6-universal.dmg
+          sha256sum release-assets/windows/EcoGuardian-Setup-1.8.6-x64.exe release-assets/mac/EcoGuardian-macOS-1.8.6-universal.dmg > release-assets/SHA256SUMS.txt
+
+      - name: Publish public GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          if gh release view v1.8.6 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release v1.8.6 already exists; refusing to replace its assets."
+            exit 1
+          fi
+          gh release create v1.8.6 \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "EcoGuardian 1.8.6" \
+            --latest \
+            --notes "EcoGuardian 1.8.6 installers. Windows and macOS builds are unsigned. Windows may show a Smart App Control warning; macOS may require opening the app through Privacy & Security. SHA-256 checksums are included." \
+            release-assets/windows/EcoGuardian-Setup-1.8.6-x64.exe \
+            release-assets/mac/EcoGuardian-macOS-1.8.6-universal.dmg \
+            release-assets/SHA256SUMS.txt
