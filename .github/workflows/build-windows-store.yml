@@ -50,10 +50,17 @@ jobs:
           STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
           STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}
 
+      - name: Read desktop app version
+        id: app-version
+        shell: pwsh
+        run: |
+          $version = (Get-Content desktop-app/package.json -Raw | ConvertFrom-Json).version
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
       - name: Upload AppX package for Partner Center
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: EcoGuardian-Windows-Store-1.8.1-x64
-          path: desktop-release/EcoGuardian-Store-1.8.1-x64.appx
+          name: EcoGuardian-Windows-Store-${{ steps.app-version.outputs.version }}-x64
+          path: desktop-release/EcoGuardian-Store-${{ steps.app-version.outputs.version }}-x64.appx
           if-no-files-found: error
           retention-days: 14
