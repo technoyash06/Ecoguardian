@@ -12,7 +12,7 @@
     "desktop:build:mac": "node node_modules/expo/bin/cli export --platform web --output-dir desktop-app/dist --max-workers 1 && node node_modules/electron-builder/cli.js --projectDir desktop-app --mac dmg --universal",
     "desktop:build:mac:unsigned": "node node_modules/expo/bin/cli export --platform web --output-dir desktop-app/dist --max-workers 1 && node node_modules/electron-builder/cli.js --projectDir desktop-app --mac dmg --universal --config electron-builder-unsigned.cjs",
     "desktop:build:unsigned:win": "node node_modules/expo/bin/cli export --platform web --output-dir desktop-app/dist --max-workers 1 && node node_modules/electron-builder/cli.js --projectDir desktop-app --win nsis --x64 --config electron-builder-unsigned.cjs",
-    "desktop:build:store": "node node_modules/expo/bin/cli export --platform web --output-dir desktop-app/dist --max-workers 1 && node node_modules/electron-builder/cli.js --projectDir desktop-app --win appx --x64 --config desktop-app/electron-builder-store.cjs",
+    "desktop:build:store": "node node_modules/expo/bin/cli export --platform web --output-dir desktop-app/dist --max-workers 1 && node node_modules/electron-builder/cli.js --projectDir desktop-app --win appx --x64 --config electron-builder-store.cjs",
     "android:apk": "npx --yes eas-cli build --platform android --profile preview"
   },
   "dependencies": {
@@ -39,4 +39,3 @@
     "npm": "^10.9.4"
   }
 }
-
