@@ -57,10 +57,41 @@ jobs:
           $version = (Get-Content desktop-app/package.json -Raw | ConvertFrom-Json).version
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
+      - name: Locate generated AppX package
+        id: store-package
+        shell: pwsh
+        run: |
+          $workspace = $env:GITHUB_WORKSPACE
+          $searchRoots = @('desktop-release', 'desktop-app')
+          $packages = @(
+            foreach ($relativeRoot in $searchRoots) {
+              $root = Join-Path $workspace $relativeRoot
+              if (Test-Path -LiteralPath $root) {
+                Get-ChildItem -LiteralPath $root -Filter '*.appx' -File -Recurse -ErrorAction SilentlyContinue
+              }
+            }
+          )
+          if ($packages.Count -eq 0) {
+            Write-Host 'No .appx package found. Contents of likely output folders:'
+            foreach ($relativeRoot in $searchRoots) {
+              $root = Join-Path $workspace $relativeRoot
+              if (Test-Path -LiteralPath $root) {
+                Write-Host "Contents under $relativeRoot"
+                Get-ChildItem -LiteralPath $root -File -Recurse -ErrorAction SilentlyContinue |
+                  Select-Object -First 100 -ExpandProperty FullName
+              }
+            }
+            throw 'The build step completed, but no .appx package was found.'
+          }
+          $package = $packages | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          $relativePath = [IO.Path]::GetRelativePath($workspace, $package.FullName).Replace('\', '/')
+          "path=$relativePath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Found AppX package: $relativePath"
+
       - name: Upload AppX package for Partner Center
         uses: actions/upload-artifact@v7.0.2
         with:
           name: EcoGuardian-Windows-Store-${{ steps.app-version.outputs.version }}-x64
-          path: desktop-release/EcoGuardian-Store-${{ steps.app-version.outputs.version }}-x64.appx
+          path: ${{ steps.store-package.outputs.path }}
           if-no-files-found: error
           retention-days: 14
