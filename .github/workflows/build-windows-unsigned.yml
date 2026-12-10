@@ -51,7 +51,7 @@ jobs:
       - name: Upload unsigned installer
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: EcoGuardian-Windows-1.8.6-x64-unsigned
-          path: desktop-release/EcoGuardian-Setup-1.8.6-x64.exe
+          name: EcoGuardian-Windows-1.8.7-x64-unsigned
+          path: desktop-release/EcoGuardian-Setup-1.8.7-x64.exe
           if-no-files-found: error
           retention-days: 14
