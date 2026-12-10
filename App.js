@@ -33,6 +33,7 @@ import AIChatbot from './components/AIChatbot';
 import AnimalExplorerEmbed from './components/AnimalExplorerEmbed';
 import { ANIMAL_EXPLORER_URL, WILDLIFE_IDENTIFIER_URL } from './components/animalExplorerConfig';
 import { hasValidCoordinates, mapCenterForCity } from './components/mapUrl';
+import { installDesklingEmbed, sayDeskling } from './lib/deskling';
 
 const C = {
   forest: '#183D2D', forest2: '#24543E', leaf: '#B9E77D', paper: '#F6F6F1',
@@ -168,6 +169,10 @@ function AnimalCard({ animal, saved, onSave, onMeet, wide = false }) {
 }
 
 export default function App() {
+  useEffect(() => {
+    installDesklingEmbed();
+    sayDeskling('Welcome to EcoGuardian, let’s help wildlife.');
+  }, []);
   const [authSession, setAuthSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
@@ -574,6 +579,7 @@ export default function App() {
       recordActivity('rescue joined', 10);
     }
     if (!alreadyHelping && report.source !== 'shared' && report.priority === 'New report') updateReportStatus(id, 'Help on the way');
+    if (!alreadyHelping) sayDeskling('Thanks for offering to help. Follow the directions and call the responder before you travel.');
     const hasPin = hasValidCoordinates(latitude, longitude);
     openReportDirections(report, { latitude, longitude });
     const targetText = hasPin && exactPinAllowed
@@ -590,7 +596,10 @@ export default function App() {
     const previousUpdatedAt = report.statusUpdatedAt;
     const updatedAt = new Date().toISOString();
     setReports((current) => current.map((item) => String(item.id) === String(id) ? { ...item, priority: nextStatus, statusUpdatedAt: updatedAt } : item));
-    if (report.source !== 'shared') return notify(`Report status changed to “${nextStatus}”.`);
+    if (report.source !== 'shared') {
+      sayDeskling('A rescue report has a new update. Open Rescue to see the latest status.');
+      return notify(`Report status changed to “${nextStatus}”.`);
+    }
     if (!supabase) return;
     const { data, error } = await supabase.from('rescue_reports').update({ status: nextStatus, status_updated_at: updatedAt, status_updated_by: userId }).eq('id', String(id)).select('id').maybeSingle();
     if (error || !data) {
@@ -598,6 +607,7 @@ export default function App() {
       notify('Could not save the shared status. Check your connection and confirm the report lifecycle migration is installed in Supabase.');
       return;
     }
+    sayDeskling('A rescue report has a new update. Open Rescue to see the latest status.');
     notify(`Rescue status updated: ${nextStatus}.`);
   };
   const toggleEvent = (id) => {
@@ -701,6 +711,7 @@ export default function App() {
     setReportType(''); setReportSpecies(''); setReportLocation(userProfile?.city?.trim() || ''); setReportAction('Needs rescue advice'); setReportAmount('1'); setReportDescription(''); setReportPhoto(''); setReportPhotoBase64(''); setReportCoordinates(null);
     setSelectedMapReportId(next.id);
     setTab('Rescue');
+    sayDeskling('Your wildlife report was submitted. Thank you for taking action!');
     if (liveConnected && safetyPrivacyReady) {
       setBackendStatus('connecting');
       notify('Report saved here. Sharing with connected rescue teams…');

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { hasValidCoordinates } from './mapUrl';
 import { findCitywideHelp } from './localHelpSearch';
+import { sayDeskling } from '../lib/deskling';
 
 // Contact details below were checked against each organisation's own contact page
 // on 1 November 2026. The badge means the contact was source-checked; it is not
@@ -115,6 +116,7 @@ export default function TrustedHelpDirectory({ city, location, locationBusy = fa
   };
 
   const findHelpAcrossCity = async () => {
+    sayDeskling('Searching for rescue groups, vets, and wildlife responders across the city.');
     setCommunityBusy(true);
     setCommunityMessage(selectedCityName ? 'Resolving the chosen city and checking its mapped boundary…' : 'Finding your location and checking the mapped city boundary…');
     setCommunityListings([]);
@@ -133,10 +135,14 @@ export default function TrustedHelpDirectory({ city, location, locationBusy = fa
       const result = await findCitywideHelp(searchLocation, selectedCityName);
       setCommunityCity(result.cityName);
       setCommunityListings(result.listings);
+      sayDeskling(result.listings.length
+        ? `Found ${result.listings.length} animal-help listings across ${result.cityName}.`
+        : `No public map listings were found in ${result.cityName}; check the trusted contacts below.`);
       setCommunityMessage(result.listings.length
         ? `${result.listings.length} community-mapped listing${result.listings.length === 1 ? '' : 's'} found across ${result.cityName}.`
         : `No mapped veterinary clinics or animal rescue stations were found inside ${result.cityName}'s city boundary.`);
     } catch (error) {
+      sayDeskling(error?.message || 'The city-wide help search is unavailable right now. Please try again.');
       setCommunityMessage(error?.message || 'City-wide help search is unavailable right now. Please try again.');
     } finally {
       setCommunityBusy(false);
