@@ -171,7 +171,6 @@ function AnimalCard({ animal, saved, onSave, onMeet, wide = false }) {
 export default function App() {
   useEffect(() => {
     installDesklingEmbed();
-    sayDeskling('Welcome to EcoGuardian, let’s help wildlife.');
   }, []);
   const [authSession, setAuthSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);

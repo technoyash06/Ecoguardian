@@ -11,6 +11,7 @@ on:
       - package.json
       - pnpm-lock.yaml
       - components/**
+      - lib/**
       - assets/**
       - desktop-app/**
       - .github/workflows/build-windows-unsigned.yml
@@ -51,7 +52,7 @@ jobs:
       - name: Upload unsigned installer
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: EcoGuardian-Windows-1.8.8-x64-unsigned
-          path: desktop-release/EcoGuardian-Setup-1.8.8-x64.exe
+          name: EcoGuardian-Windows-1.8.9-x64-unsigned
+          path: desktop-release/EcoGuardian-Setup-1.8.9-x64.exe
           if-no-files-found: error
           retention-days: 14

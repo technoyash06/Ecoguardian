@@ -12,6 +12,7 @@ on:
       - pnpm-lock.yaml
       - eas.json
       - components/**
+      - lib/**
       - assets/**
       - .github/workflows/build-android-apk.yml
 
