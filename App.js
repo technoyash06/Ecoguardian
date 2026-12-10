@@ -34,6 +34,7 @@ import AnimalExplorerEmbed from './components/AnimalExplorerEmbed';
 import { ANIMAL_EXPLORER_URL, WILDLIFE_IDENTIFIER_URL } from './components/animalExplorerConfig';
 import { hasValidCoordinates, mapCenterForCity } from './components/mapUrl';
 import { installDesklingEmbed, sayDeskling } from './lib/deskling';
+import DesklingNativeWidget from './components/DesklingNativeWidget';
 
 const C = {
   forest: '#183D2D', forest2: '#24543E', leaf: '#B9E77D', paper: '#F6F6F1',
@@ -990,6 +991,7 @@ export default function App() {
           ['Home', '⌂'], ['Rescue', '⌖'], ['Discover', '✿'], ['Community', '♧'], ['Impact', '↗'], ['Wildlife', '🦉'], ['Chatbot', '✦'],
         ].map(([name, icon]) => <Pressable key={name} onPress={() => setTab(name)} style={styles.navItem}><Text style={[styles.navIcon, tab === name && styles.navIconActive]}>{icon}</Text><Text style={[styles.navLabel, tab === name && styles.navLabelActive]}>{name === 'Community' ? 'Together' : name === 'Chatbot' ? 'AI Chat' : name}</Text>{tab === name && <View style={styles.navActiveDot} />}</Pressable>)}
       </View>
+      {Platform.OS !== 'web' ? <DesklingNativeWidget /> : null}
 
       <Modal visible={guideOpen} transparent animationType="fade" onRequestClose={finishGuide}>
         <View style={styles.guideBackdrop}>
