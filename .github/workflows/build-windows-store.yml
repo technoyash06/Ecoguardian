@@ -2,6 +2,9 @@ name: Build free Windows Store package
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - fix/store-tile-icons-1.8.7
 
 permissions:
   contents: read
