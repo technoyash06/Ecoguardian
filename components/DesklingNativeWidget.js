@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { DeviceEventEmitter, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { setNativeDesklingReady } from '../lib/deskling';
 
 const WIDGET_HTML = `<!doctype html>
 <html>
@@ -12,27 +13,30 @@ const WIDGET_HTML = `<!doctype html>
   <script>
     (function () {
       var pending = [];
+      function react(trigger) {
+        if (typeof trigger !== 'string') return;
+        if (window.deskling && typeof window.deskling.react === 'function') {
+          try { window.deskling.react(trigger); return; } catch (_) { /* Keep it queued until Deskling is ready. */ }
+        }
+        pending.push(trigger);
+      }
       function receive(event) {
         var value = event && event.data;
         if (typeof value !== 'string') return;
         var message;
         try { message = JSON.parse(value); } catch (_) { return; }
-        if (!message || message.type !== 'say' || !message.text) return;
-        if (window.deskling && typeof window.deskling.say === 'function') {
-          window.deskling.say(String(message.text));
-        } else {
-          pending.push(String(message.text));
-        }
+        if (!message || message.type !== 'react' || !message.trigger) return;
+        react(String(message.trigger));
       }
       window.addEventListener('message', receive);
       document.addEventListener('message', receive);
       var attempts = 0;
       var timer = window.setInterval(function () {
         attempts += 1;
-        if (window.deskling && typeof window.deskling.say === 'function' && window.ReactNativeWebView) {
+        if (window.deskling && typeof window.deskling.react === 'function' && window.ReactNativeWebView) {
           window.clearInterval(timer);
           window.ReactNativeWebView.postMessage('deskling-ready');
-          pending.splice(0).forEach(function (text) { window.deskling.say(text); });
+          pending.splice(0).forEach(function (trigger) { react(trigger); });
         } else if (attempts > 600) {
           window.clearInterval(timer);
         }
@@ -46,11 +50,11 @@ const WIDGET_HTML = `<!doctype html>
     data-accent="#f28c28"
     data-size="sm"
     data-position="bottom-right"
-    data-say-greet="Welcome to EcoGuardian lets help wildlife."
-    data-say-cart="Your wildlife pledge has been added. Thank you for taking action!"
-    data-say-deal="Discover a wildlife conservation activity near you!"
-    data-say-stock="New wildlife facts and learning resources are now available."
-    data-say-delivery="Your conservation mission is ready. Let's make a difference!"
+    data-say-greet="Welcome to EcoGuardian. Let's help wildlife."
+    data-say-cart="Your wildlife report was submitted. Thank you for taking action!"
+    data-say-deal="Thanks for offering to help. Please check the report and follow its directions."
+    data-say-stock="The rescue report has a new update. Open Rescue to see its latest status."
+    data-say-delivery="Trusted local help is ready. Find rescue groups, vets, and wildlife responders in your city."
     async></script>
 </head>
 <body></body>
@@ -60,10 +64,14 @@ export default function DesklingNativeWidget() {
   const webView = useRef(null);
 
   useEffect(() => {
-    const subscription = DeviceEventEmitter.addListener('ecoguardian-deskling-say', (text) => {
-      webView.current?.postMessage(JSON.stringify({ type: 'say', text: String(text) }));
+    const subscription = DeviceEventEmitter.addListener('ecoguardian-deskling-react', (trigger) => {
+      webView.current?.postMessage(JSON.stringify({ type: 'react', trigger: String(trigger) }));
     });
-    return () => subscription.remove();
+    setNativeDesklingReady(true);
+    return () => {
+      subscription.remove();
+      setNativeDesklingReady(false);
+    };
   }, []);
 
   return (

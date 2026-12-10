@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   ActivityIndicator,
@@ -33,7 +33,7 @@ import AIChatbot from './components/AIChatbot';
 import AnimalExplorerEmbed from './components/AnimalExplorerEmbed';
 import { ANIMAL_EXPLORER_URL, WILDLIFE_IDENTIFIER_URL } from './components/animalExplorerConfig';
 import { hasValidCoordinates, mapCenterForCity } from './components/mapUrl';
-import { installDesklingEmbed, sayDeskling } from './lib/deskling';
+import { installDesklingEmbed, reactDeskling } from './lib/deskling';
 import DesklingNativeWidget from './components/DesklingNativeWidget';
 
 const C = {
@@ -170,6 +170,7 @@ function AnimalCard({ animal, saved, onSave, onMeet, wide = false }) {
 }
 
 export default function App() {
+  const desklingWelcomeSent = useRef(false);
   useEffect(() => {
     installDesklingEmbed();
   }, []);
@@ -235,6 +236,14 @@ export default function App() {
   const [myUpdates, setMyUpdates] = useState([]);
   const userId = authSession?.user?.id || '';
   const canEnterApp = !!authSession || demoMode;
+  useEffect(() => {
+    if (!canEnterApp || !appDataReady || desklingWelcomeSent.current) return;
+    desklingWelcomeSent.current = true;
+    reactDeskling('greet');
+  }, [canEnterApp, appDataReady]);
+  useEffect(() => {
+    if (tab === 'Rescue' && rescueView === 'Help') reactDeskling('delivery');
+  }, [tab, rescueView]);
   const liveConnected = !!(supabase && authSession?.user && !demoMode);
   const storageKey = `${STORAGE_KEY}-${userId || 'local-preview'}`;
   const todayKey = dateKey();
@@ -570,7 +579,7 @@ export default function App() {
           setReports((current) => current.map((item) => String(item.id) === String(id) ? { ...item, latitude, longitude, place: exactLocation.location_area || item.place, locationExact: !item.description?.startsWith('Approximate place center'), locationRestricted: true, locationApproximate: !!item.description?.startsWith('Approximate place center') } : item));
         } else { exactPinAllowed = false; latitude = report.approximateLatitude ?? report.latitude; longitude = report.approximateLongitude ?? report.longitude; }
         recordActivity('rescue joined', 10);
-        if (report.priority === 'New report') await updateReportStatus(id, 'Help on the way', true);
+        if (report.priority === 'New report') await updateReportStatus(id, 'Help on the way', true, false);
       }
     } else if (alreadyHelping) {
       setHelped((current) => ({ ...current, [id]: false }));
@@ -578,8 +587,8 @@ export default function App() {
       setHelped((current) => ({ ...current, [id]: true }));
       recordActivity('rescue joined', 10);
     }
-    if (!alreadyHelping && report.source !== 'shared' && report.priority === 'New report') updateReportStatus(id, 'Help on the way');
-    if (!alreadyHelping) sayDeskling('Thanks for offering to help. Follow the directions and call the responder before you travel.');
+    if (!alreadyHelping && report.source !== 'shared' && report.priority === 'New report') updateReportStatus(id, 'Help on the way', false, false);
+    if (!alreadyHelping) reactDeskling('deal');
     const hasPin = hasValidCoordinates(latitude, longitude);
     openReportDirections(report, { latitude, longitude });
     const targetText = hasPin && exactPinAllowed
@@ -587,7 +596,7 @@ export default function App() {
       : `the approximate reported area (${report.place})`;
     notify(alreadyHelping ? `You left the response list. Directions to ${targetText} are open.` : `You joined this rescue. Directions to ${targetText} are open.`);
   };
-  const updateReportStatus = async (id, nextStatus, responderJustJoined = false) => {
+  const updateReportStatus = async (id, nextStatus, responderJustJoined = false, reactToUpdate = true) => {
     const report = reports.find((item) => String(item.id) === String(id));
     if (!report || !REPORT_STATUSES.includes(nextStatus) || report.priority === nextStatus) return;
     const canUpdateShared = report.createdBy === userId || !!helped[id] || responderJustJoined;
@@ -597,7 +606,7 @@ export default function App() {
     const updatedAt = new Date().toISOString();
     setReports((current) => current.map((item) => String(item.id) === String(id) ? { ...item, priority: nextStatus, statusUpdatedAt: updatedAt } : item));
     if (report.source !== 'shared') {
-      sayDeskling('A rescue report has a new update. Open Rescue to see the latest status.');
+      if (reactToUpdate) reactDeskling('stock');
       return notify(`Report status changed to “${nextStatus}”.`);
     }
     if (!supabase) return;
@@ -607,7 +616,7 @@ export default function App() {
       notify('Could not save the shared status. Check your connection and confirm the report lifecycle migration is installed in Supabase.');
       return;
     }
-    sayDeskling('A rescue report has a new update. Open Rescue to see the latest status.');
+    if (reactToUpdate) reactDeskling('stock');
     notify(`Rescue status updated: ${nextStatus}.`);
   };
   const toggleEvent = (id) => {
@@ -711,7 +720,7 @@ export default function App() {
     setReportType(''); setReportSpecies(''); setReportLocation(userProfile?.city?.trim() || ''); setReportAction('Needs rescue advice'); setReportAmount('1'); setReportDescription(''); setReportPhoto(''); setReportPhotoBase64(''); setReportCoordinates(null);
     setSelectedMapReportId(next.id);
     setTab('Rescue');
-    sayDeskling('Your wildlife report was submitted. Thank you for taking action!');
+    reactDeskling('cart');
     if (liveConnected && safetyPrivacyReady) {
       setBackendStatus('connecting');
       notify('Report saved here. Sharing with connected rescue teams…');
@@ -845,7 +854,7 @@ export default function App() {
   );
 
   const renderRescue = () => {
-    const viewTabs = <View style={styles.segmented}>{['Map', 'Help'].map((view) => <Pressable key={view} onPress={() => { setRescueView(view); if (view === 'Help') sayDeskling('Find trusted local rescue groups, vets, and wildlife responders for your city.'); }} style={[styles.segment, rescueView === view && styles.segmentActive]}><Text style={[styles.segmentText, rescueView === view && styles.segmentTextActive]}>{view === 'Help' ? 'Trusted local help' : 'Rescue map'}</Text></Pressable>)}</View>;
+    const viewTabs = <View style={styles.segmented}>{['Map', 'Help'].map((view) => <Pressable key={view} onPress={() => setRescueView(view)} style={[styles.segment, rescueView === view && styles.segmentActive]}><Text style={[styles.segmentText, rescueView === view && styles.segmentTextActive]}>{view === 'Help' ? 'Trusted local help' : 'Rescue map'}</Text></Pressable>)}</View>;
     if (rescueView === 'Help') return <>
       <PageIntro eyebrow="ECOGUARDIAN · LOCAL SUPPORT" title="Trusted local help" text="Find a rescue group, veterinary clinic, or wildlife response team for your community." />
       {viewTabs}
