@@ -17,6 +17,7 @@ module.exports = {
     publisher: process.env.STORE_PUBLISHER.trim(),
     publisherDisplayName: process.env.STORE_PUBLISHER_DISPLAY_NAME.trim(),
     displayName: 'EcoGuardian',
+    backgroundColor: '#F6F6F1',
     artifactName: 'EcoGuardian-Store-${version}-${arch}.${ext}',
     minVersion: '10.0.17763.0',
     languages: ['en-US'],

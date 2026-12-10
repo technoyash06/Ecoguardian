@@ -2,6 +2,19 @@ name: Build free Windows Store package
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - App.js
+      - app.json
+      - package.json
+      - pnpm-lock.yaml
+      - components/**
+      - lib/**
+      - assets/**
+      - desktop-app/**
+      - .github/workflows/build-windows-store.yml
 
 permissions:
   contents: read
