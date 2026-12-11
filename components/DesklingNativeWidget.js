@@ -9,6 +9,24 @@ const WIDGET_HTML = `<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <style>
     html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; }
+    #restore-milo {
+      position: fixed;
+      right: 16px;
+      bottom: 108px;
+      z-index: 2147483647;
+      border: 1px solid rgba(80, 90, 100, .22);
+      border-radius: 6px;
+      padding: 5px 9px;
+      background: rgba(255, 255, 255, .96);
+      color: #68717a;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 13px;
+      font-weight: 400;
+      line-height: 1.25;
+      cursor: pointer;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, .12);
+    }
+    #restore-milo:hover { color: #263238; background: #fff; }
   </style>
   <script>
     (function () {
@@ -57,7 +75,15 @@ const WIDGET_HTML = `<!doctype html>
     data-say-delivery="Trusted local help is ready. Find rescue groups, vets, and wildlife responders in your city."
     async></script>
 </head>
-<body></body>
+<body>
+  <button id="restore-milo" type="button">Bring Milo Back</button>
+  <script>
+    document.getElementById('restore-milo').addEventListener('click', function () {
+      try { window.sessionStorage.removeItem('deskling-hidden'); } catch (_) {}
+      window.location.reload();
+    });
+  </script>
+</body>
 </html>`;
 
 export default function DesklingNativeWidget() {
@@ -78,7 +104,7 @@ export default function DesklingNativeWidget() {
     <View pointerEvents="box-none" style={styles.overlay}>
       <WebView
         ref={webView}
-        source={{ html: WIDGET_HTML, baseUrl: 'https://ecoguardian-download.vercel.app' }}
+        source={{ html: WIDGET_HTML, baseUrl: 'https://ecoguardiann.vercel.app' }}
         originWhitelist={['*']}
         javaScriptEnabled
         domStorageEnabled
