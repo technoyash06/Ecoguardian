@@ -4,7 +4,7 @@ import { WebView } from 'react-native-webview';
 import { setNativeDesklingReady } from '../lib/deskling';
 
 const WIDGET_HTML = `<!doctype html>
-<html>
+<html lang="en">
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <style>
@@ -28,13 +28,16 @@ const WIDGET_HTML = `<!doctype html>
     }
     #restore-milo:hover { color: #263238; background: #fff; }
   </style>
+</head>
+<body>
+  <button id="restore-milo" type="button">Bring Milo Back</button>
   <script>
     (function () {
       var pending = [];
       function react(trigger) {
         if (typeof trigger !== 'string') return;
         if (window.deskling && typeof window.deskling.react === 'function') {
-          try { window.deskling.react(trigger); return; } catch (_) { /* Keep it queued until Deskling is ready. */ }
+          try { window.deskling.react(trigger); return; } catch (_) {}
         }
         pending.push(trigger);
       }
@@ -61,7 +64,8 @@ const WIDGET_HTML = `<!doctype html>
       }, 100);
     })();
   </script>
-  <script src="https://deskling.app/embed.js"
+  <script
+    src="https://deskling.app/embed.js"
     data-character="milo"
     data-body="#1f8a4c"
     data-primary="#1f8a4c"
@@ -74,9 +78,6 @@ const WIDGET_HTML = `<!doctype html>
     data-say-stock="The rescue report has a new update. Open Rescue to see its latest status."
     data-say-delivery="Trusted local help is ready. Find rescue groups, vets, and wildlife responders in your city."
     async></script>
-</head>
-<body>
-  <button id="restore-milo" type="button">Bring Milo Back</button>
   <script>
     document.getElementById('restore-milo').addEventListener('click', function () {
       try { window.sessionStorage.removeItem('deskling-hidden'); } catch (_) {}
