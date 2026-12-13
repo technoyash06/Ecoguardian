@@ -49,6 +49,12 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
+      - name: Set up Java 17 for Android Gradle
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Build APK locally (avoids the EAS cloud-build quota)
         run: eas build --platform android --profile preview --local --non-interactive --output=./EcoGuardian-1.8.18.apk
 
