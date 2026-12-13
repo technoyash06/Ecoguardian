@@ -59,10 +59,10 @@ protocol.registerSchemesAsPrivileged([
 function addAppOriginToFrameAncestors(policy) {
   let found = false;
   const updated = policy.split(';').map((rawDirective) => {
-    const match = rawDirective.match(/^(\\s*frame-ancestors)(\\s+)(.*)$/i);
+    const match = rawDirective.match(/^(\s*frame-ancestors)(\s+)(.*)$/i);
     if (!match) return rawDirective;
     found = true;
-    const sources = match[3].trim().split(/\\s+/).filter(Boolean);
+    const sources = match[3].trim().split(/\s+/).filter(Boolean);
     if (sources.includes('kindred://app')) return rawDirective;
     return `${match[1]}${match[2]}${[...sources, 'kindred://app'].join(' ')}`;
   });
