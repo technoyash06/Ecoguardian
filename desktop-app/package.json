@@ -1,6 +1,6 @@
 {
   "name": "kindred-windows-app",
-  "version": "1.8.17",
+  "version": "1.8.18",
   "private": true,
   "description": "EcoGuardian animal rescue desktop app",
   "packageManager": "npm@10.9.4",
@@ -67,3 +67,4 @@
     }
   }
 }
+
