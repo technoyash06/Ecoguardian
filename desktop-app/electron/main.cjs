@@ -56,6 +56,44 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'kindred', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
 ]);
 
+function addAppOriginToFrameAncestors(policy) {
+  let found = false;
+  const updated = policy.split(';').map((rawDirective) => {
+    const match = rawDirective.match(/^(\\s*frame-ancestors)(\\s+)(.*)$/i);
+    if (!match) return rawDirective;
+    found = true;
+    const sources = match[3].trim().split(/\\s+/).filter(Boolean);
+    if (sources.includes('kindred://app')) return rawDirective;
+    return `${match[1]}${match[2]}${[...sources, 'kindred://app'].join(' ')}`;
+  });
+  return found ? updated.join(';') : policy;
+}
+
+function installDesklingFramePolicyCompatibility() {
+  session.defaultSession.webRequest.onHeadersReceived(
+    { urls: ['https://deskling.app/*'] },
+    (details, callback) => {
+      if (
+        details.resourceType !== 'subFrame' ||
+        !mainWindow ||
+        mainWindow.isDestroyed() ||
+        details.webContentsId !== mainWindow.webContents.id
+      ) {
+        callback({});
+        return;
+      }
+
+      const responseHeaders = { ...details.responseHeaders };
+      for (const name of Object.keys(responseHeaders)) {
+        if (name.toLowerCase() !== 'content-security-policy') continue;
+        const values = Array.isArray(responseHeaders[name]) ? responseHeaders[name] : [responseHeaders[name]];
+        responseHeaders[name] = values.map((policy) => addAppOriginToFrameAncestors(String(policy)));
+      }
+      callback({ responseHeaders });
+    },
+  );
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 520,
@@ -92,6 +130,7 @@ app.whenReady().then(() => {
     const requestingUrl = details?.requestingUrl || webContents.getURL();
     callback(appOrigin(requestingUrl) && ['geolocation', 'media', 'notifications'].includes(permission));
   });
+  installDesklingFramePolicyCompatibility();
   const exportDirectory = path.join(__dirname, '..', 'dist');
   protocol.handle('kindred', (request) => {
     const requestUrl = new URL(request.url);
