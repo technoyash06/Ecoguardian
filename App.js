@@ -176,6 +176,7 @@ export default function App() {
   }, []);
   const [authSession, setAuthSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
+  const [passwordRecoveryMode, setPasswordRecoveryMode] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const [userProfile, setUserProfile] = useState(null);
   const [profilePreferences, setProfilePreferences] = useState(null);
@@ -272,9 +273,10 @@ export default function App() {
   useEffect(() => {
     if (!supabase) { setAuthReady(true); return undefined; }
     let active = true;
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       setAuthSession(session);
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecoveryMode(true);
       if (session) setDemoMode(false);
       setAuthReady(true);
     });
@@ -284,8 +286,17 @@ export default function App() {
       if (!rawUrl || rawUrl === lastCallbackUrl) return callbackPromise;
       lastCallbackUrl = rawUrl;
       callbackPromise = (async () => {
+        const callbackUrl = new URL(rawUrl);
+        const callbackHash = new URLSearchParams(callbackUrl.hash.replace(/^#/, ''));
+        const isPasswordRecovery = callbackUrl.searchParams.get('flow') === 'recovery'
+          || callbackUrl.searchParams.get('type') === 'recovery'
+          || callbackHash.get('type') === 'recovery';
         const session = await completeAuthCallback(supabase, rawUrl);
-        if (active && session) { setAuthSession(session); setDemoMode(false); }
+        if (active && session) {
+          setAuthSession(session);
+          setDemoMode(false);
+          if (isPasswordRecovery) setPasswordRecoveryMode(true);
+        }
         if (desktopCallback && typeof window !== 'undefined') window.history.replaceState({}, document.title, window.location.pathname);
       })();
       try { await callbackPromise; } catch { return null; /* Keep the sign-in screen available if a confirmation link has expired. */ }
@@ -299,6 +310,8 @@ export default function App() {
         if (typeof window !== 'undefined' && window.location.protocol === 'kindred:' && window.location.hostname === 'app') {
           const authCallback = new URL(window.location.href).searchParams.get('auth_callback');
           if (authCallback) await handleAuthCallback(authCallback, true);
+        } else if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('flow') === 'recovery') {
+          setPasswordRecoveryMode(true);
         } else if (Platform.OS !== 'web') {
           const initialUrl = await Linking.getInitialURL();
           if (initialUrl) await handleAuthCallback(initialUrl);
@@ -979,6 +992,7 @@ export default function App() {
   };
 
   if (!authReady) return <SafeAreaView style={styles.authLoading}><StatusBar barStyle="light-content" backgroundColor={C.forest} /><ActivityIndicator color={C.leaf} /><Text style={styles.authLoadingText}>Opening your rescue circle…</Text></SafeAreaView>;
+  if (passwordRecoveryMode && authSession?.user) return <SafeAreaView style={styles.authContainer}><StatusBar barStyle="light-content" backgroundColor={C.forest} /><AuthScreen supabase={supabase} passwordRecovery onPasswordUpdated={() => setPasswordRecoveryMode(false)} onCancelRecovery={async () => { await supabase?.auth.signOut(); setAuthSession(null); setPasswordRecoveryMode(false); }} /></SafeAreaView>;
   if (!canEnterApp) return <SafeAreaView style={styles.authContainer}><StatusBar barStyle="light-content" backgroundColor={C.forest} /><AuthScreen supabase={supabase} onDemo={() => setDemoMode(true)} onSignedIn={setAuthSession} /></SafeAreaView>;
   if (!appDataReady) return <SafeAreaView style={styles.authLoading}><StatusBar barStyle="light-content" backgroundColor={C.forest} /><ActivityIndicator color={C.leaf} /><Text style={styles.authLoadingText}>Loading your impact and rescue reports…</Text></SafeAreaView>;
   if (liveConnected && (profileSetupUserId !== userId || profileSetupStatus === 'loading')) return <SafeAreaView style={styles.authLoading}><StatusBar barStyle="light-content" backgroundColor={C.forest} /><ActivityIndicator color={C.leaf} /><Text style={styles.authLoadingText}>Loading your rescue profile…</Text></SafeAreaView>;
@@ -1162,3 +1176,4 @@ const styles = StyleSheet.create({
   fab: { position: 'absolute', left: 17, bottom: 81, borderRadius: 18, paddingHorizontal: 14, height: 48, flexDirection: 'row', alignItems: 'center', backgroundColor: C.forest, elevation: 6, shadowColor: '#153A28', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } }, fabPlus: { color: C.leaf, fontSize: 20, fontWeight: '700', marginRight: 5 }, fabLabel: { color: C.white, fontSize: 10, fontWeight: '800', letterSpacing: 0.8 }, bottomNav: { height: 64, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.white, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 5 }, navItem: { flex: 1, alignItems: 'center', justifyContent: 'center', height: 58, position: 'relative' }, navIcon: { color: '#849087', fontSize: 18, lineHeight: 22 }, navIconActive: { color: C.forest }, navLabel: { color: '#849087', fontSize: 9, fontWeight: '700', marginTop: 2 }, navLabelActive: { color: C.forest, fontWeight: '800' }, navActiveDot: { position: 'absolute', bottom: 1, width: 4, height: 4, backgroundColor: '#86B76B', borderRadius: 2 },
   modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(12,28,19,0.55)' }, modalSheet: { maxHeight: '94%', backgroundColor: C.white, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 19, paddingTop: 9, paddingBottom: Platform.OS === 'ios' ? 25 : 15 }, modalHandle: { alignSelf: 'center', width: 37, height: 4, borderRadius: 3, backgroundColor: '#DCE2DA', marginBottom: 14 }, modalHeader: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 14 }, modalTitle: { color: C.forest, fontSize: 21, fontWeight: '800', marginTop: 5 }, modalSub: { color: '#7B887F', fontSize: 11, lineHeight: 13, marginTop: 3, maxWidth: 280 }, closeButton: { width: 30, height: 30, borderRadius: 10, backgroundColor: '#F0F3EE', alignItems: 'center', justifyContent: 'center', marginLeft: 8 }, closeText: { color: '#53665A', fontSize: 20, lineHeight: 22 }, formLabel: { color: '#536259', fontSize: 11, fontWeight: '800', marginBottom: 6, marginTop: 7 }, typeGrid: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 3 }, typeChip: { borderWidth: 1, borderColor: '#E3E8E1', backgroundColor: '#FCFDFA', borderRadius: 11, paddingHorizontal: 9, paddingVertical: 8, marginRight: 6, marginBottom: 6 }, typeChipActive: { backgroundColor: C.forest, borderColor: C.forest }, typeChipText: { color: '#637267', fontSize: 11, fontWeight: '700' }, typeChipTextActive: { color: C.white }, input: { borderWidth: 1, borderColor: '#E3E8E1', borderRadius: 11, paddingHorizontal: 11, paddingVertical: 10, color: C.ink, backgroundColor: '#FCFDFA', fontSize: 11, minHeight: 39 }, textArea: { height: 69, paddingTop: 10 }, photoActions: { flexDirection: 'row' }, photoAction: { flex: 1, backgroundColor: '#F7FAF5', borderWidth: 1, borderColor: '#DDE7DA', borderRadius: 12, height: 51, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginRight: 7 }, photoActionIcon: { fontSize: 16, marginRight: 7 }, photoActionText: { color: C.forest, fontSize: 11, fontWeight: '800' }, photoPreviewRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 }, photoPreview: { width: 35, height: 35, borderRadius: 8, marginRight: 8 }, photoPreviewText: { color: '#5E7663', fontSize: 11, fontWeight: '700', flex: 1 }, removePhoto: { color: '#B75D3D', fontSize: 11, fontWeight: '700' }, triageNote: { flexDirection: 'row', alignItems: 'flex-start', backgroundColor: '#EEF6EB', borderRadius: 11, padding: 9, marginVertical: 11 }, triageText: { color: '#5C7C61', fontSize: 10, lineHeight: 11, marginLeft: 7, flex: 1 }, demoFootnote: { color: '#9AA39A', fontSize: 9, textAlign: 'center', marginTop: 8, fontWeight: '700', letterSpacing: 0.6 }, toast: { position: 'absolute', bottom: 78, left: 18, right: 18, backgroundColor: C.forest, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11, alignItems: 'center', elevation: 8 }, toastText: { color: C.white, fontSize: 11, fontWeight: '700', textAlign: 'center' },
 });
+
