@@ -77,7 +77,10 @@ function suggestTaskTime(taskId, tasks, calendarEvents) {
       return start === null ? null : { start, end: Math.max(start + 15, end || start + 30) };
     }),
   ].filter(Boolean);
-  for (let candidate = 8 * 60; candidate + duration <= 20 * 60; candidate += 15) {
+  const now = new Date();
+  const currentMinute = now.getHours() * 60 + now.getMinutes();
+  const firstCandidate = Math.max(8 * 60, Math.ceil(currentMinute / 15) * 15);
+  for (let candidate = firstCandidate; candidate + duration <= 20 * 60; candidate += 15) {
     if (!occupied.some((slot) => candidate < slot.end && candidate + duration > slot.start)) return clockLabel(candidate);
   }
   return null;
@@ -311,8 +314,8 @@ export default function DesklingCompanion({ supabase }) {
       const result = await bridge.listAppleCalendarEvents();
       if (result?.error) throw new Error(result.error);
       const events = String(result?.eventsText || '').split(/\r?\n/).filter(Boolean).map((line) => {
-        const [title, timestamp] = line.split('\t');
-        return { id: String(title || '') + ':' + String(timestamp || ''), title: title || 'Calendar event', startAt: Number(timestamp) * 1000 };
+        const [title, timestamp, endTimestamp] = line.split('\\t');
+        return { id: String(title || '') + ':' + String(timestamp || ''), title: title || 'Calendar event', startAt: Number(timestamp) * 1000, endAt: Number(endTimestamp || 0) * 1000 };
       }).filter((event) => Number.isFinite(event.startAt));
       const now = Date.now();
       const eventReminders = events.filter((event) => event.startAt - 5 * 60 * 1000 > now).map((event) => ({
@@ -485,7 +488,11 @@ export default function DesklingCompanion({ supabase }) {
             <TextInput value={taskDuration} onChangeText={(value) => setTaskDuration(value.replace(/[^0-9]/g, ''))} keyboardType="number-pad" placeholder="Minutes" placeholderTextColor="#849087" style={[styles.input, { flex: 1 }]} />
           </View>
           <Action onPress={addTask}>Add task</Action>
-          {data.tasks.map((task) => {
+          {[...data.tasks].sort((a, b) => {
+            const aTime = clockMinutes(a.time);
+            const bTime = clockMinutes(b.time);
+            return (aTime === null ? Number.MAX_SAFE_INTEGER : aTime) - (bTime === null ? Number.MAX_SAFE_INTEGER : bTime);
+          }).map((task) => {
             const startsAt = clockMinutes(task.time);
             const duration = Math.max(15, Number(task.durationMin) || 30);
             const conflictsWithTask = startsAt !== null && data.tasks.some((other) => {
