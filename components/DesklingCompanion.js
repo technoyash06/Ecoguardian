@@ -374,12 +374,21 @@ export default function DesklingCompanion({ supabase }) {
     const message = messageDraft.trim();
     if (!message) return;
     const lower = message.toLowerCase();
-    const nextTask = [...data.tasks].filter((task) => task.time !== 'Unscheduled').sort((a, b) => a.time.localeCompare(b.time))[0];
-    let reply = 'I can help with your day. Add a task in Plan, or tell me a reminder to save.';
-    if (lower.includes('next') && nextTask) reply = 'Next up: ' + nextTask.title + ' at ' + nextTask.time + '.';
-    else if ((lower.includes('free') || lower.includes('available')) && !nextTask) reply = 'Your day has no scheduled tasks here yet.';
-    else if (lower.includes('free') || lower.includes('available')) reply = 'Your next saved task is ' + nextTask.title + ' at ' + nextTask.time + '.';
-    else if (lower.startsWith('remind me to ')) {
+    const now = Date.now();
+    const todayMinute = new Date().getHours() * 60 + new Date().getMinutes();
+    const nextTask = data.tasks
+      .map((task) => ({ ...task, minute: clockMinutes(task.time) }))
+      .filter((task) => task.minute !== null && task.minute >= todayMinute)
+      .sort((a, b) => a.minute - b.minute)[0];
+    const nextEvent = (data.calendarEvents || [])
+      .filter((event) => Number.isFinite(event.startAt) && event.startAt >= now)
+      .sort((a, b) => a.startAt - b.startAt)[0];
+    const nextItem = !nextTask ? nextEvent : !nextEvent ? nextTask
+      : nextTask.minute <= (new Date(nextEvent.startAt).getHours() * 60 + new Date(nextEvent.startAt).getMinutes()) ? nextTask : nextEvent;
+    let reply = 'I can help with your day. Add a task in Plan, or tell me “remind me to stretch in 30 minutes.”';
+    if ((lower.includes('remember') || lower.includes('memory')) && (lower.includes('what') || lower.includes('show') || lower.includes('list'))) {
+      reply = data.memories.length ? 'Here’s what I remember: ' + data.memories.map((item) => item.text).join('; ') : 'I don’t have any saved memories yet. Add one in Memory when you want me to remember it.';
+    } else if (lower.startsWith('remind me to ')) {
       const request = message.slice('remind me to '.length).trim();
       const match = request.match(/^(.*?)\s+in\s+(\d+)\s*(minutes?|mins?|hours?|hrs?)$/i);
       if (match && match[1].trim()) {
@@ -387,8 +396,16 @@ export default function DesklingCompanion({ supabase }) {
         if (addReminder(match[1].trim(), amount, false)) reply = 'I’ll remind you to ' + match[1].trim() + ' in ' + amount + ' minutes.';
       } else if (request) {
         save({ customReminder: request });
-        reply = 'I saved that as your custom reminder. You can schedule it in Gentle reminders.';
+        reply = 'I saved that as your custom reminder. To set its time, use Gentle reminders.';
       }
+    } else if ((lower.includes('next') || lower.includes('free') || lower.includes('available') || lower.includes('meeting')) && nextItem) {
+      const title = nextItem.title;
+      const when = nextItem.startAt ? new Date(nextItem.startAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : nextItem.time;
+      reply = 'Next up: ' + title + ' at ' + when + '.';
+    } else if ((lower.includes('next') || lower.includes('free') || lower.includes('available') || lower.includes('meeting')) && !nextItem) {
+      reply = 'I don’t see a saved task or calendar event coming up. Add one in Plan or connect your calendar.';
+    } else if (lower.startsWith('hello') || lower.startsWith('hi ') || lower === 'hi') {
+      reply = 'Hi! I’m here to help with reminders and your day.';
     }
     setMiloReply(reply);
     setMessageDraft('');
