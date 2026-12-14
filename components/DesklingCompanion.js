@@ -314,7 +314,7 @@ export default function DesklingCompanion({ supabase }) {
       const result = await bridge.listAppleCalendarEvents();
       if (result?.error) throw new Error(result.error);
       const events = String(result?.eventsText || '').split(/\r?\n/).filter(Boolean).map((line) => {
-        const [title, timestamp, endTimestamp] = line.split('\\t');
+        const [title, timestamp, endTimestamp] = line.split('\t');
         return { id: String(title || '') + ':' + String(timestamp || ''), title: title || 'Calendar event', startAt: Number(timestamp) * 1000, endAt: Number(endTimestamp || 0) * 1000 };
       }).filter((event) => Number.isFinite(event.startAt));
       const now = Date.now();
