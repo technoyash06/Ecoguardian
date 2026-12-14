@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Alert,
   AppState,
+  Linking,
   Platform,
   Pressable,
   Share,
@@ -57,7 +58,7 @@ function Toggle({ label, value, onValueChange }) {
   );
 }
 
-export default function DesklingCompanion() {
+export default function DesklingCompanion({ supabase }) {
   const [data, setData] = useState(DEFAULTS);
   const [loaded, setLoaded] = useState(false);
   const [page, setPage] = useState('Companion');
@@ -70,10 +71,19 @@ export default function DesklingCompanion() {
   const [messageDraft, setMessageDraft] = useState('');
   const [miloReply, setMiloReply] = useState('');
   const [calendarBusy, setCalendarBusy] = useState(false);
+  const [googleAccessToken, setGoogleAccessToken] = useState(null);
   const [reminderDraft, setReminderDraft] = useState('');
   const [reminderMinutes, setReminderMinutes] = useState('30');
   const [urgentReminder, setUrgentReminder] = useState(false);
   const firedAlerts = React.useRef(new Set());
+
+  useEffect(() => {
+    if (!supabase?.auth) { setGoogleAccessToken(null); return undefined; }
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => { if (active) setGoogleAccessToken(data?.session?.provider_token || null); }).catch(() => {});
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => { setGoogleAccessToken(session?.provider_token || null); });
+    return () => { active = false; data?.subscription?.unsubscribe(); };
+  }, [supabase]);
 
   useEffect(() => {
     let active = true;
@@ -177,6 +187,61 @@ export default function DesklingCompanion() {
   const setHabitEnabled = (kind, value, intervalMinutes) => {
     const key = kind === 'stretch' ? 'nextStretchAt' : 'nextWaterAt';
     save({ [kind]: value, [key]: value ? Date.now() + intervalMinutes * 60 * 1000 : 0 });
+  };
+
+  const connectGoogleCalendar = async () => {
+    if (!supabase?.auth) {
+      Alert.alert('Google Calendar needs live sign-in', 'Connect EcoGuardian to its Supabase project first.');
+      return;
+    }
+    if (!googleAccessToken) {
+      setCalendarBusy(true);
+      try {
+        const redirectTo = Platform.OS === 'web' && typeof window !== 'undefined' && window.location.protocol !== 'kindred:'
+          ? window.location.href
+          : 'kindred://auth/callback';
+        const { data, error } = await supabase.auth.linkIdentity({
+          provider: 'google',
+          options: {
+            redirectTo,
+            scopes: 'https://www.googleapis.com/auth/calendar.readonly',
+            queryParams: { access_type: 'offline', prompt: 'consent' },
+          },
+        });
+        if (error) throw error;
+        if (!data?.url) throw new Error('Supabase did not return a Google authorization link.');
+        if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.protocol === 'kindred:') window.open(data.url, '_blank');
+        else if (Platform.OS === 'web') window.location.assign(data.url);
+        else await Linking.openURL(data.url);
+      } catch (error) {
+        Alert.alert('Could not connect Google Calendar', error?.message || 'Enable Google as an identity provider in Supabase, then try again.');
+      } finally { setCalendarBusy(false); }
+      return;
+    }
+    setCalendarBusy(true);
+    try {
+      const params = new URLSearchParams({
+        timeMin: new Date().toISOString(),
+        timeMax: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        singleEvents: 'true', orderBy: 'startTime', maxResults: '50',
+      });
+      const response = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events?' + params.toString(), { headers: { Authorization: 'Bearer ' + googleAccessToken } });
+      if (!response.ok) throw new Error(response.status === 401 ? 'Google authorization expired. Connect Google Calendar again.' : 'Google Calendar returned status ' + response.status + '.');
+      const payload = await response.json();
+      const events = (payload.items || []).map((item) => {
+        const raw = item.start?.dateTime || (item.start?.date ? item.start.date + 'T09:00:00' : '');
+        return { id: String(item.id || item.summary || Math.random()), title: item.summary || 'Calendar event', startAt: Date.parse(raw) };
+      }).filter((event) => Number.isFinite(event.startAt));
+      const now = Date.now();
+      const eventReminders = events.filter((event) => event.startAt - 5 * 60 * 1000 > now).map((event) => ({
+        id: 'calendar:' + event.id, text: event.title + ' starts in 5 minutes.',
+        dueAt: event.startAt - 5 * 60 * 1000, urgent: false, headSent: true, calendarEvent: true,
+      }));
+      save({ calendarEvents: events, calendarProvider: 'google', reminders: [...(data.reminders || []).filter((item) => !item.calendarEvent), ...eventReminders] });
+      Alert.alert('Google Calendar connected', events.length + ' events found in the next 7 days. Milo will remind you 5 minutes before upcoming meetings while EcoGuardian is open.');
+    } catch (error) {
+      Alert.alert('Could not load Google Calendar', error?.message || 'Check the Google Calendar API and OAuth settings, then try again.');
+    } finally { setCalendarBusy(false); }
   };
 
   const connectAppleCalendar = async () => {
@@ -355,7 +420,7 @@ export default function DesklingCompanion() {
           <Text style={styles.muted}>Connect a calendar to get meeting reminders and use your real schedule in the planner.</Text>
           <View style={styles.buttonRow}>
             {isApple ? <Action secondary onPress={connectAppleCalendar}>{calendarBusy ? 'Connecting…' : 'Connect / refresh Apple Calendar'}</Action> : null}
-            {!isApple ? <Action onPress={() => notifySetup('Google Calendar')}>Connect Google Calendar</Action> : null}
+            {!isApple ? <Action onPress={connectGoogleCalendar}>{calendarBusy ? 'Connecting…' : googleAccessToken ? 'Refresh Google Calendar' : 'Connect Google Calendar'}</Action> : null}
           </View>
           {(data.calendarEvents || []).map((event) => <View key={event.id} style={styles.listRow}><Text style={[styles.body, { flex: 1 }]}>{event.title} · {new Date(event.startAt).toLocaleString()}</Text></View>)}
         </View>
