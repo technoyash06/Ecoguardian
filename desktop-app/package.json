@@ -63,6 +63,8 @@
       ],
       "artifactName": "EcoGuardian-macOS-${version}-universal.${ext}",
       "hardenedRuntime": true,
+      "entitlements": "entitlements.mac.plist",
+      "entitlementsInherit": "entitlements.mac.plist",
       "notarize": true
     },
     "dmg": {
