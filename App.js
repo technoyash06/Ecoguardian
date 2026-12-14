@@ -33,7 +33,7 @@ import AIChatbot from './components/AIChatbot';
 import AnimalExplorerEmbed from './components/AnimalExplorerEmbed';
 import { ANIMAL_EXPLORER_URL, WILDLIFE_IDENTIFIER_URL } from './components/animalExplorerConfig';
 import { hasValidCoordinates, mapCenterForCity } from './components/mapUrl';
-import { installDesklingEmbed, reactDeskling } from './lib/deskling';
+import { installDesklingEmbed, noteDesklingActivity, reactDeskling } from './lib/deskling';
 import DesklingNativeWidget from './components/DesklingNativeWidget';
 import DesklingCompanion from './components/DesklingCompanion';
 
@@ -1006,7 +1006,7 @@ export default function App() {
   if (liveConnected && profileEditOpen) return <SafeAreaView style={{ flex: 1, backgroundColor: '#F5F6EF' }}><StatusBar barStyle="dark-content" backgroundColor="#F5F6EF" /><ProfileOnboarding supabase={supabase} user={authSession?.user} profile={userProfile} preferences={profilePreferences} isEditing onCancel={() => setProfileEditOpen(false)} onComplete={(profile, preferences) => { setUserProfile(profile); setProfilePreferences(preferences); setProfileEditOpen(false); }} /></SafeAreaView>;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} onTouchStart={noteDesklingActivity}>
       <StatusBar barStyle="dark-content" backgroundColor={C.paper} />
       {renderHeader()}
       <ScrollView key={tab + discoverMode + rescueView} style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
