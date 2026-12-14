@@ -1,6 +1,31 @@
-const { app, BrowserWindow, Menu, net, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, net, protocol, session, shell } = require('electron');
+const { execFile } = require('node:child_process');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+
+const APPLE_CALENDAR_SCRIPT = `
+tell application "Calendar"
+  set rangeStart to current date
+  set rangeEnd to rangeStart + (24 * hours)
+  set outputText to ""
+  repeat with calendarItem in calendars
+    repeat with calendarEvent in (every event of calendarItem whose start date ≥ rangeStart and start date ≤ rangeEnd)
+      set outputText to outputText & (summary of calendarEvent as text) & tab & (start date of calendarEvent as text) & linefeed
+    end repeat
+  end repeat
+  return outputText
+end tell
+`;
+
+function readAppleCalendarEvents() {
+  return new Promise((resolve, reject) => {
+    if (process.platform !== 'darwin') { reject(new Error('Apple Calendar is available only in the macOS app.')); return; }
+    execFile('osascript', ['-e', APPLE_CALENDAR_SCRIPT], { timeout: 15000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
+      if (error) { reject(new Error(String(stderr || error.message || 'Apple Calendar access was denied.'))); return; }
+      resolve(String(stdout || '').trim());
+    });
+  });
+}
 
 const AUTH_SCHEME = 'kindred:';
 let mainWindow;
@@ -130,6 +155,7 @@ function createWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      preload: path.join(__dirname, 'preload.cjs'),
       sandbox: true,
     },
   });
@@ -156,6 +182,10 @@ app.whenReady().then(() => {
   });
   installDesklingFramePolicyCompatibility();
   installAppMenu();
+  ipcMain.handle('calendar:list-apple-events', async () => {
+    try { return { eventsText: await readAppleCalendarEvents() }; }
+    catch (error) { return { error: error.message || 'Could not read Apple Calendar.' }; }
+  });
   const exportDirectory = path.join(__dirname, '..', 'dist');
   protocol.handle('kindred', (request) => {
     const requestUrl = new URL(request.url);
