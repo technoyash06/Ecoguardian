@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  AppState,
   Platform,
   Pressable,
   Share,
@@ -22,6 +23,10 @@ const DEFAULTS = {
   water: true,
   customReminder: '',
   napAfterBreaks: 2,
+  onCall: false,
+  nextStretchAt: 0,
+  nextWaterAt: 0,
+  reminders: [],
   tasks: [],
   memories: [],
   meetingAssistant: false,
@@ -58,6 +63,10 @@ export default function DesklingCompanion() {
   const [noteDraft, setNoteDraft] = useState('');
   const [messageDraft, setMessageDraft] = useState('');
   const [miloReply, setMiloReply] = useState('');
+  const [reminderDraft, setReminderDraft] = useState('');
+  const [reminderMinutes, setReminderMinutes] = useState('30');
+  const [urgentReminder, setUrgentReminder] = useState(false);
+  const firedAlerts = React.useRef(new Set());
 
   useEffect(() => {
     let active = true;
@@ -71,6 +80,58 @@ export default function DesklingCompanion() {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    if (!loaded) return undefined;
+    const tick = () => {
+      if (AppState.currentState !== 'active') return;
+      const now = Date.now();
+      const pending = data.reminders || [];
+      for (const reminder of pending) {
+        if (!reminder.headSent && reminder.urgent && now >= reminder.dueAt - 15 * 60 * 1000) {
+          const key = 'head:' + reminder.id;
+          if (!firedAlerts.current.has(key)) {
+            firedAlerts.current.add(key);
+            save({ reminders: pending.map((item) => item.id === reminder.id ? { ...item, headSent: true } : item) });
+            Alert.alert('Heads-up', reminder.text + ' is coming up in about 15 minutes.');
+          }
+        }
+        if (!data.onCall && now >= reminder.dueAt) {
+          const key = 'due:' + reminder.id;
+          if (!firedAlerts.current.has(key)) {
+            firedAlerts.current.add(key);
+            Alert.alert('A reminder from Milo', reminder.text, [
+              { text: 'Yes', onPress: () => save({ reminders: (data.reminders || []).filter((item) => item.id !== reminder.id) }) },
+              { text: 'Remind me later', onPress: () => {
+                firedAlerts.current.delete(key);
+                save({ reminders: (data.reminders || []).map((item) => item.id === reminder.id ? { ...item, dueAt: Date.now() + 15 * 60 * 1000, headSent: true } : item) });
+              } },
+            ]);
+          }
+        }
+      }
+      const habits = [
+        { key: 'nextStretchAt', enabled: data.stretch, mins: 45, text: 'Time for a stretch break.' },
+        { key: 'nextWaterAt', enabled: data.water, mins: 60, text: 'A water break might feel good.' },
+      ];
+      for (const habit of habits) {
+        const dueAt = Number(data[habit.key] || 0);
+        if (habit.enabled && dueAt && now >= dueAt && !data.onCall) {
+          const key = habit.key + ':' + dueAt;
+          if (firedAlerts.current.has(key)) continue;
+          firedAlerts.current.add(key);
+          Speech.speak(habit.text, { rate: 0.95 });
+          Alert.alert(habit.text, 'Would you like to mark this done or be reminded in 15 minutes?', [
+            { text: 'Yes', onPress: () => save({ [habit.key]: Date.now() + habit.mins * 60 * 1000 }) },
+            { text: 'Remind me later', onPress: () => save({ [habit.key]: Date.now() + 15 * 60 * 1000 }) },
+          ]);
+        }
+      }
+    };
+    tick();
+    const timer = setInterval(tick, 15000);
+    return () => clearInterval(timer);
+  }, [loaded, data]);
+
   const save = (patch) => {
     setData((previous) => {
       const next = { ...previous, ...patch };
@@ -83,6 +144,22 @@ export default function DesklingCompanion() {
     service + ' is not connected',
     'This control center is ready for the integration, but EcoGuardian still needs its provider sign-in and permissions configured before it can access your account.',
   );
+
+  const addReminder = () => {
+    const text = reminderDraft.trim();
+    const minutes = Math.max(1, Number.parseInt(reminderMinutes, 10) || 30);
+    if (!text) return;
+    save({ reminders: [...(data.reminders || []), {
+      id: String(Date.now()), text, dueAt: Date.now() + minutes * 60 * 1000, urgent: urgentReminder, headSent: false,
+    }] });
+    setReminderDraft('');
+    setUrgentReminder(false);
+  };
+
+  const setHabitEnabled = (kind, value, intervalMinutes) => {
+    const key = kind === 'stretch' ? 'nextStretchAt' : 'nextWaterAt';
+    save({ [kind]: value, [key]: value ? Date.now() + intervalMinutes * 60 * 1000 : 0 });
+  };
 
   const addTask = () => {
     const title = taskTitle.trim();
@@ -178,10 +255,17 @@ export default function DesklingCompanion() {
         </View>
         <View style={styles.card}>
           <Text style={styles.heading}>Gentle reminders</Text>
-          <Toggle label="Stretch break · every 45 minutes" value={data.stretch} onValueChange={(value) => save({ stretch: value })} />
-          <Toggle label="Water break · every hour" value={data.water} onValueChange={(value) => save({ water: value })} />
-          <TextInput value={data.customReminder} onChangeText={(value) => save({ customReminder: value })} placeholder="Add a custom reminder" placeholderTextColor="#849087" style={styles.input} />
-          <Text style={styles.caption}>The mockup’s call-aware timing and urgent 15-minute heads-up still need call/calendar event integration.</Text>
+          <Toggle label="Stretch break · every 45 minutes" value={data.stretch} onValueChange={(value) => setHabitEnabled('stretch', value, 45)} />
+          <Toggle label="Water break · every hour" value={data.water} onValueChange={(value) => setHabitEnabled('water', value, 60)} />
+          <TextInput value={reminderDraft} onChangeText={setReminderDraft} placeholder="What should Milo remind you about?" placeholderTextColor="#849087" style={styles.input} />
+          <View style={styles.buttonRow}>
+            <TextInput value={reminderMinutes} onChangeText={setReminderMinutes} keyboardType="number-pad" placeholder="Minutes from now" placeholderTextColor="#849087" style={[styles.input, { flex: 1 }]} />
+            <Action onPress={addReminder}>Set reminder</Action>
+          </View>
+          <Toggle label="Urgent · give me a 15-minute heads-up" value={urgentReminder} onValueChange={setUrgentReminder} />
+          <Toggle label="I’m on a call · hold routine reminders" value={data.onCall} onValueChange={(value) => save({ onCall: value })} />
+          <Text style={styles.caption}>Reminders run locally while EcoGuardian is open. Calendar-based call detection and background alerts still need platform integration.</Text>
+          {(data.reminders || []).map((item) => <View key={item.id} style={styles.listRow}><Text style={[styles.body, { flex: 1 }]}>{item.text} · {Math.max(0, Math.ceil((item.dueAt - Date.now()) / 60000))} min{item.urgent ? ' · urgent' : ''}</Text><Pressable onPress={() => save({ reminders: data.reminders.filter((entry) => entry.id !== item.id) })}><Text style={styles.remove}>Remove</Text></Pressable></View>)}
         </View>
       </> : null}
 
