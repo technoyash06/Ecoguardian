@@ -1025,7 +1025,7 @@ export default function App() {
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <BackendNotice status={backendStatus} />
         {tab === 'Companion' ? null : renderCurrent()}
-        <View style={{ display: tab === 'Companion' ? 'flex' : 'none' }}><DesklingCompanion /></View>
+        <View style={{ display: tab === 'Companion' ? 'flex' : 'none' }}><DesklingCompanion supabase={supabase} /></View>
       </ScrollView>
       <Pressable onPress={() => { setReportType('Wildlife sighting'); setReportOpen(true); }} style={({ pressed }) => [styles.fab, pressed && styles.pressed]} accessibilityLabel="Explore your Mark and report an animal"><Text style={styles.fabPlus}>＋</Text><Text style={styles.fabLabel}>EXPLORE YOUR MARK</Text></Pressable>
       <View style={styles.bottomNav}>
