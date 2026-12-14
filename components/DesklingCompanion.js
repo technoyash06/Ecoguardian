@@ -34,6 +34,7 @@ const DEFAULTS = {
   meetingAssistant: false,
   meetingNotes: '',
   followUp: '',
+  actionItems: '',
 };
 
 const characters = ['Milo', 'Pip', 'Nora', 'Bolt', 'Kai'];
@@ -64,6 +65,7 @@ export default function DesklingCompanion() {
   const [memoryDraft, setMemoryDraft] = useState('');
   const [editingMemoryId, setEditingMemoryId] = useState(null);
   const [noteDraft, setNoteDraft] = useState('');
+  const [actionDraft, setActionDraft] = useState('');
   const [messageDraft, setMessageDraft] = useState('');
   const [miloReply, setMiloReply] = useState('');
   const [reminderDraft, setReminderDraft] = useState('');
@@ -76,7 +78,7 @@ export default function DesklingCompanion() {
     AsyncStorage.getItem(KEY).then((raw) => {
       if (!active) return;
       if (raw) {
-        try { setData({ ...DEFAULTS, ...JSON.parse(raw) }); } catch (_) {}
+        try { const restored = { ...DEFAULTS, ...JSON.parse(raw) }; setData(restored); setActionDraft(restored.actionItems || ''); } catch (_) {}
       }
       setLoaded(true);
     }).catch(() => setLoaded(true));
@@ -218,14 +220,24 @@ export default function DesklingCompanion() {
     Speech.speak(reply, { rate: 0.95 });
   };
 
+  const approveActionItems = () => {
+    const items = actionDraft.split(/\n+/).map((item) => item.replace(/^[-•\s]+/, '').trim()).filter(Boolean);
+    if (!items.length) { Alert.alert('No action items yet', 'Write one action item per line first.'); return; }
+    const added = items.map((title) => ({ id: String(Date.now()) + Math.random().toString(36).slice(2, 7), title, time: 'Unscheduled', approved: true }));
+    save({ tasks: [...data.tasks, ...added], actionItems: '' });
+    setActionDraft('');
+    Alert.alert('Added to Plan', items.length + ' approved action item' + (items.length === 1 ? ' was' : 's were') + ' added as unscheduled tasks.');
+  };
+
   const buildFollowUp = () => {
     const text = noteDraft.trim();
     if (!text) {
       Alert.alert('Add meeting notes first', 'Milo can draft a recap from notes you enter here. Nothing will be sent.');
       return;
     }
-    const draft = 'Subject: Meeting follow-up\n\n' + text + (data.followUp.trim() ? '\n\nAction items:\n' + data.followUp.trim() : '');
-    save({ meetingNotes: text, followUp: draft });
+    const actions = actionDraft.trim();
+    const draft = 'Subject: Meeting follow-up\n\n' + text + (actions ? '\n\nAction items:\n' + actions : '');
+    save({ meetingNotes: text, actionItems: actions, followUp: draft });
     Alert.alert('Draft ready', 'Your recap is saved in this app. Milo will not send it.');
   };
 
@@ -332,9 +344,10 @@ export default function DesklingCompanion() {
         <View style={styles.card}>
           <Text style={styles.heading}>Meeting follow-up draft</Text>
           <TextInput value={noteDraft} onChangeText={setNoteDraft} placeholder="Paste or write meeting notes" placeholderTextColor="#849087" style={[styles.input, styles.multiline]} multiline />
-          <TextInput value={data.followUp} onChangeText={(value) => save({ followUp: value })} placeholder="Action items (optional)" placeholderTextColor="#849087" style={[styles.input, styles.multiline]} multiline />
-          <Action onPress={buildFollowUp}>Create recap draft</Action>
-          <Text style={styles.caption}>Drafts stay here; nothing is emailed automatically.</Text>
+          <TextInput value={actionDraft} onChangeText={setActionDraft} placeholder="Action items (one per line)" placeholderTextColor="#849087" style={[styles.input, styles.multiline]} multiline />
+          <View style={styles.buttonRow}><Action onPress={buildFollowUp}>Create recap draft</Action><Action secondary onPress={approveActionItems}>Approve action items for Plan</Action></View>
+          {data.followUp ? <View style={styles.reply}><Text selectable style={styles.body}>{data.followUp}</Text><View style={[styles.buttonRow, { marginTop: 8 }]}><Action secondary onPress={() => Share.share({ message: data.followUp })}>Share draft</Action></View></View> : null}
+          <Text style={styles.caption}>Drafts stay here until you choose to share them; nothing is emailed automatically.</Text>
         </View>
       </> : null}
 
