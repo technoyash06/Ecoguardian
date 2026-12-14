@@ -63,7 +63,6 @@ function suggestTaskTime(taskId, tasks, calendarEvents) {
   const task = tasks.find((item) => item.id === taskId);
   const duration = Math.max(15, Number(task?.durationMin) || 30);
   const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
-  const startOfDay = dayStart.getTime();
   const occupied = [
     ...tasks.filter((item) => item.id !== taskId).map((item) => {
       const start = clockMinutes(item.time);
@@ -107,6 +106,7 @@ export default function DesklingCompanion({ supabase }) {
   const [page, setPage] = useState('Companion');
   const [taskTitle, setTaskTitle] = useState('');
   const [taskTime, setTaskTime] = useState('');
+  const [taskDuration, setTaskDuration] = useState('30');
   const [memoryDraft, setMemoryDraft] = useState('');
   const [editingMemoryId, setEditingMemoryId] = useState(null);
   const [noteDraft, setNoteDraft] = useState('');
@@ -333,10 +333,22 @@ export default function DesklingCompanion({ supabase }) {
   const addTask = () => {
     const title = taskTitle.trim();
     if (!title) return;
-    const task = { id: String(Date.now()), title, time: taskTime.trim() || 'Unscheduled', approved: false };
+    const normalizedTime = taskTime.trim();
+    if (normalizedTime && clockMinutes(normalizedTime) === null) {
+      Alert.alert('Use a valid time', 'Enter a time like 09:30 or 2:30 PM, or leave it blank.');
+      return;
+    }
+    const task = {
+      id: String(Date.now()) + Math.random().toString(36).slice(2, 6),
+      title,
+      time: normalizedTime || 'Unscheduled',
+      durationMin: Math.max(15, Number.parseInt(taskDuration, 10) || 30),
+      approved: false,
+    };
     save({ tasks: [...data.tasks, task] });
     setTaskTitle('');
     setTaskTime('');
+    setTaskDuration('30');
   };
 
   const moveTask = (id, suggestedTime) => {
@@ -468,7 +480,10 @@ export default function DesklingCompanion({ supabase }) {
           <Text style={styles.heading}>Plan my day</Text>
           <Text style={styles.muted}>Add tasks and a time to spot duplicate slots. Suggested changes wait for your approval.</Text>
           <TextInput value={taskTitle} onChangeText={setTaskTitle} placeholder="Task name" placeholderTextColor="#849087" style={styles.input} />
-          <TextInput value={taskTime} onChangeText={setTaskTime} placeholder="Time, e.g. 10:00" placeholderTextColor="#849087" style={styles.input} />
+          <View style={styles.buttonRow}>
+            <TextInput value={taskTime} onChangeText={setTaskTime} placeholder="Start time, e.g. 10:00" placeholderTextColor="#849087" style={[styles.input, { flex: 2 }]} />
+            <TextInput value={taskDuration} onChangeText={(value) => setTaskDuration(value.replace(/[^0-9]/g, ''))} keyboardType="number-pad" placeholder="Minutes" placeholderTextColor="#849087" style={[styles.input, { flex: 1 }]} />
+          </View>
           <Action onPress={addTask}>Add task</Action>
           {data.tasks.map((task) => {
             const startsAt = clockMinutes(task.time);
@@ -491,10 +506,13 @@ export default function DesklingCompanion({ supabase }) {
             const suggestion = conflict ? suggestTaskTime(task.id, data.tasks, data.calendarEvents) : null;
             return <View key={task.id} style={styles.listRow}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.body}>{task.time} · {task.title}</Text>
+                <Text style={styles.body}>{task.time} · {task.title} ({task.durationMin || 30} min)</Text>
                 {conflict ? <Text style={styles.warning}>Schedule conflict · suggested time: {suggestion || 'no free slot found today'}</Text> : null}
               </View>
-              {conflict && suggestion ? <Action secondary onPress={() => moveTask(task.id, suggestion)}>Approve {suggestion}</Action> : null}
+              <View style={styles.buttonRow}>
+                {conflict && suggestion ? <Action secondary onPress={() => moveTask(task.id, suggestion)}>Approve {suggestion}</Action> : null}
+                <Pressable onPress={() => save({ tasks: data.tasks.filter((item) => item.id !== task.id) })}><Text style={styles.remove}>Delete</Text></Pressable>
+              </View>
             </View>;
           })}
         </View>
