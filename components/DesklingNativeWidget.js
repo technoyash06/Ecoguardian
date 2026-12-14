@@ -47,6 +47,11 @@ const WIDGET_HTML = `<!doctype html>
         var message;
         try { message = JSON.parse(value); } catch (_) { return; }
         if (!message) return;
+        if (message.type === 'show') {
+          try { window.sessionStorage.removeItem('deskling-hidden'); } catch (_) {}
+          window.location.reload();
+          return;
+        }
         if (message.type === 'hide') {
           if (window.deskling && typeof window.deskling.hide === 'function') {
             try { window.deskling.hide(); } catch (_) {}
@@ -106,6 +111,9 @@ export default function DesklingNativeWidget() {
     const hide = DeviceEventEmitter.addListener('ecoguardian-deskling-hide', () => {
       webView.current?.postMessage(JSON.stringify({ type: 'hide' }));
     });
+    const show = DeviceEventEmitter.addListener('ecoguardian-deskling-show', () => {
+      webView.current?.postMessage(JSON.stringify({ type: 'show' }));
+    });
     const characterChange = DeviceEventEmitter.addListener('ecoguardian-deskling-character', (value) => {
       const next = String(value || '').trim().toLowerCase();
       if (/^[a-z0-9_-]{1,40}$/.test(next)) setCharacter(next);
@@ -114,6 +122,7 @@ export default function DesklingNativeWidget() {
     return () => {
       reaction.remove();
       hide.remove();
+      show.remove();
       characterChange.remove();
       setNativeDesklingReady(false);
     };
