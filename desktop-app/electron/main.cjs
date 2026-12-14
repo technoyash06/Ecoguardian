@@ -1,4 +1,4 @@
-const { app, BrowserWindow, net, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, net, protocol, session, shell } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
@@ -94,6 +94,30 @@ function installDesklingFramePolicyCompatibility() {
   );
 }
 
+function sendDesklingMenuCommand(command) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.executeJavaScript(
+    `window.dispatchEvent(new CustomEvent('ecoguardian:menu', { detail: ${JSON.stringify(command)} }));`
+  ).catch(() => {});
+}
+
+function installAppMenu() {
+  const template = [
+    { label: app.name || 'EcoGuardian', submenu: [
+      { label: 'Open EcoGuardian', click: () => { if (!mainWindow || mainWindow.isDestroyed()) createWindow(); else { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); mainWindow.focus(); } } },
+      { type: 'separator' },
+      { label: 'Open Deskling companion', click: () => sendDesklingMenuCommand('companion') },
+      { label: 'Hide Milo', click: () => sendDesklingMenuCommand('hide') },
+      { label: 'Bring Milo Back', click: () => sendDesklingMenuCommand('show') },
+      { type: 'separator' },
+      { role: 'quit' },
+    ] },
+    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+    { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'close' }] },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 520,
@@ -131,6 +155,7 @@ app.whenReady().then(() => {
     callback(appOrigin(requestingUrl) && ['geolocation', 'media', 'notifications'].includes(permission));
   });
   installDesklingFramePolicyCompatibility();
+  installAppMenu();
   const exportDirectory = path.join(__dirname, '..', 'dist');
   protocol.handle('kindred', (request) => {
     const requestUrl = new URL(request.url);
