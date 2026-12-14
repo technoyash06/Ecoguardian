@@ -1,5 +1,6 @@
-const { app, BrowserWindow, Menu, ipcMain, net, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, protocol, session, shell } = require('electron');
 const { execFile } = require('node:child_process');
+const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
@@ -205,7 +206,35 @@ app.whenReady().then(() => {
       return new Response('Not found', { status: 404 });
     }
 
-    return net.fetch(pathToFileURL(resolvedFile).toString());
+    try {
+      const contents = await fs.readFile(resolvedFile);
+      const extension = path.extname(resolvedFile).toLowerCase();
+      const contentTypes = {
+        '.html': 'text/html; charset=utf-8',
+        '.js': 'application/javascript; charset=utf-8',
+        '.mjs': 'application/javascript; charset=utf-8',
+        '.css': 'text/css; charset=utf-8',
+        '.json': 'application/json; charset=utf-8',
+        '.map': 'application/json; charset=utf-8',
+        '.svg': 'image/svg+xml',
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.webp': 'image/webp',
+        '.gif': 'image/gif',
+        '.ico': 'image/x-icon',
+        '.woff': 'font/woff',
+        '.woff2': 'font/woff2',
+        '.ttf': 'font/ttf',
+        '.wasm': 'application/wasm',
+      };
+      return new Response(contents, {
+        status: 200,
+        headers: { 'Content-Type': contentTypes[extension] || 'application/octet-stream' },
+      });
+    } catch {
+      return new Response('Not found', { status: 404 });
+    }
   });
 
   createWindow();
