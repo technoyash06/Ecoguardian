@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, DeviceEventEmitter, Dimensions, PanResponder, StyleSheet, Text, View } from 'react-native';
 import * as Speech from 'expo-speech';
 import { WebView } from 'react-native-webview';
@@ -136,6 +136,7 @@ export default function DesklingNativeWidget() {
     onPanResponderTerminate: () => DeviceEventEmitter.emit('ecoguardian-deskling-activity'),
   })).current;
   const html = WIDGET_HTML.replace('data-character="milo"', 'data-character="' + character + '"');
+  const source = useMemo(() => ({ html, baseUrl: 'https://ecoguardiann.vercel.app' }), [html]);
 
   useEffect(() => {
     const positionListener = position.addListener(({ value }) => { currentX.current = value; });
@@ -226,7 +227,7 @@ export default function DesklingNativeWidget() {
       {sleeping ? <View pointerEvents="none" style={styles.sleepBadge}><Text style={styles.sleepText}>Z z z</Text></View> : null}
       <WebView
         ref={webView}
-        source={{ html, baseUrl: 'https://ecoguardiann.vercel.app' }}
+        source={source}
         originWhitelist={['*']}
         javaScriptEnabled
         domStorageEnabled
