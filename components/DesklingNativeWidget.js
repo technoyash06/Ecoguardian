@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { DeviceEventEmitter, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { setNativeDesklingReady } from '../lib/deskling';
@@ -46,7 +46,14 @@ const WIDGET_HTML = `<!doctype html>
         if (typeof value !== 'string') return;
         var message;
         try { message = JSON.parse(value); } catch (_) { return; }
-        if (!message || message.type !== 'react' || !message.trigger) return;
+        if (!message) return;
+        if (message.type === 'hide') {
+          if (window.deskling && typeof window.deskling.hide === 'function') {
+            try { window.deskling.hide(); } catch (_) {}
+          }
+          return;
+        }
+        if (message.type !== 'react' || !message.trigger) return;
         react(String(message.trigger));
       }
       window.addEventListener('message', receive);
@@ -89,14 +96,25 @@ const WIDGET_HTML = `<!doctype html>
 
 export default function DesklingNativeWidget() {
   const webView = useRef(null);
+  const [character, setCharacter] = useState('milo');
+  const html = WIDGET_HTML.replace('data-character="milo"', 'data-character="' + character + '"');
 
   useEffect(() => {
-    const subscription = DeviceEventEmitter.addListener('ecoguardian-deskling-react', (trigger) => {
+    const reaction = DeviceEventEmitter.addListener('ecoguardian-deskling-react', (trigger) => {
       webView.current?.postMessage(JSON.stringify({ type: 'react', trigger: String(trigger) }));
+    });
+    const hide = DeviceEventEmitter.addListener('ecoguardian-deskling-hide', () => {
+      webView.current?.postMessage(JSON.stringify({ type: 'hide' }));
+    });
+    const characterChange = DeviceEventEmitter.addListener('ecoguardian-deskling-character', (value) => {
+      const next = String(value || '').trim().toLowerCase();
+      if (/^[a-z0-9_-]{1,40}$/.test(next)) setCharacter(next);
     });
     setNativeDesklingReady(true);
     return () => {
-      subscription.remove();
+      reaction.remove();
+      hide.remove();
+      characterChange.remove();
       setNativeDesklingReady(false);
     };
   }, []);
@@ -105,7 +123,7 @@ export default function DesklingNativeWidget() {
     <View pointerEvents="box-none" style={styles.overlay}>
       <WebView
         ref={webView}
-        source={{ html: WIDGET_HTML, baseUrl: 'https://ecoguardiann.vercel.app' }}
+        source={{ html, baseUrl: 'https://ecoguardiann.vercel.app' }}
         originWhitelist={['*']}
         javaScriptEnabled
         domStorageEnabled
