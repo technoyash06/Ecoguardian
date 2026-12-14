@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Speech from 'expo-speech';
-import { reactDeskling } from '../lib/deskling';
+import { hideDeskling, reactDeskling, setDesklingCharacter, showDeskling } from '../lib/deskling';
 
 const KEY = 'ecoguardian-deskling-suite-v1';
 const DEFAULTS = {
@@ -250,11 +250,12 @@ export default function DesklingCompanion() {
           <Toggle label="Stroll while EcoGuardian is idle" value={data.idleStrolls} onValueChange={(value) => save({ idleStrolls: value })} />
           <Text style={styles.body}>Pause between strolls; nap after {data.napAfterBreaks} breaks.</Text>
           <View style={styles.characterRow}>
-            {characters.map((name) => <Pressable key={name} onPress={() => save({ character: name })} style={[styles.character, data.character === name && styles.selectedCharacter]}><Text style={styles.characterText}>{name}</Text></Pressable>)}
+            {characters.map((name) => <Pressable key={name} onPress={() => { save({ character: name }); setDesklingCharacter(name.toLowerCase()); }} style={[styles.character, data.character === name && styles.selectedCharacter]}><Text style={styles.characterText}>{name}</Text></Pressable>)}
           </View>
           <View style={styles.buttonRow}>
-            <Action onPress={() => { reactDeskling('greet'); }}>Click to greet Milo</Action>
-            <Action secondary onPress={() => { reactDeskling('greet'); }}>Bring Milo back</Action>
+            <Action onPress={() => reactDeskling('greet')}>Click to greet Milo</Action>
+            <Action secondary onPress={hideDeskling}>Pause / hide Milo</Action>
+            <Action secondary onPress={showDeskling}>Bring Milo back</Action>
           </View>
         </View>
         <View style={styles.card}>
