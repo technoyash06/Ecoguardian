@@ -982,7 +982,7 @@ export default function App() {
     if (tab === 'Wildlife') return renderWildlife();
     if (tab === 'Community') return renderCommunity();
     if (tab === 'Impact') return renderImpact();
-    if (tab === 'Companion') return <DesklingCompanion />;
+    if (tab === 'Companion') return null;
     if (tab === 'Chatbot' && !AI_CHAT_AVAILABLE) return renderHome();
     if (tab === 'Chatbot') return <>
       <PageIntro eyebrow="ECOGUARDIAN AI ASSISTANT" title="AI Chatbot" text="Ask the EcoGuardian assistant a question about the app, animal care, or finding rescue help." />
@@ -1009,9 +1009,10 @@ export default function App() {
     <SafeAreaView style={styles.safeArea} onTouchStart={noteDesklingActivity}>
       <StatusBar barStyle="dark-content" backgroundColor={C.paper} />
       {renderHeader()}
-      <ScrollView key={tab + discoverMode + rescueView} style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <BackendNotice status={backendStatus} />
-        {renderCurrent()}
+        {tab === 'Companion' ? null : renderCurrent()}
+        <View style={{ display: tab === 'Companion' ? 'flex' : 'none' }}><DesklingCompanion /></View>
       </ScrollView>
       <Pressable onPress={() => { setReportType('Wildlife sighting'); setReportOpen(true); }} style={({ pressed }) => [styles.fab, pressed && styles.pressed]} accessibilityLabel="Explore your Mark and report an animal"><Text style={styles.fabPlus}>＋</Text><Text style={styles.fabLabel}>EXPLORE YOUR MARK</Text></Pressable>
       <View style={styles.bottomNav}>
