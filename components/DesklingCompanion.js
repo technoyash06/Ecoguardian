@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Speech from 'expo-speech';
 import { reactDeskling } from '../lib/deskling';
 
 const KEY = 'ecoguardian-deskling-suite-v1';
@@ -55,6 +56,8 @@ export default function DesklingCompanion() {
   const [taskTime, setTaskTime] = useState('');
   const [memoryDraft, setMemoryDraft] = useState('');
   const [noteDraft, setNoteDraft] = useState('');
+  const [messageDraft, setMessageDraft] = useState('');
+  const [miloReply, setMiloReply] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -101,6 +104,24 @@ export default function DesklingCompanion() {
     setMemoryDraft('');
   };
 
+  const sendToMilo = () => {
+    const message = messageDraft.trim();
+    if (!message) return;
+    const lower = message.toLowerCase();
+    const nextTask = [...data.tasks].filter((task) => task.time !== 'Unscheduled').sort((a, b) => a.time.localeCompare(b.time))[0];
+    let reply = 'I can help with your day. Add a task in Plan, or tell me a reminder to save.';
+    if (lower.includes('next') && nextTask) reply = 'Next up: ' + nextTask.title + ' at ' + nextTask.time + '.';
+    else if ((lower.includes('free') || lower.includes('available')) && !nextTask) reply = 'Your day has no scheduled tasks here yet.';
+    else if (lower.includes('free') || lower.includes('available')) reply = 'Your next saved task is ' + nextTask.title + ' at ' + nextTask.time + '.';
+    else if (lower.startsWith('remind me to ')) {
+      const reminder = message.slice('remind me to '.length).trim();
+      if (reminder) { save({ customReminder: reminder }); reply = 'I saved that reminder preference: ' + reminder + '.'; }
+    }
+    setMiloReply(reply);
+    setMessageDraft('');
+    Speech.speak(reply, { rate: 0.95 });
+  };
+
   const buildFollowUp = () => {
     const text = noteDraft.trim();
     if (!text) {
@@ -137,7 +158,7 @@ export default function DesklingCompanion() {
       {page === 'Companion' ? <>
         <View style={styles.card}>
           <Text style={styles.heading}>Milo’s routine</Text>
-          <Text style={styles.muted}>The Deskling embed supplies Milo’s character. These saved preferences are ready to drive EcoGuardian’s idle companion behavior.</Text>
+          <Text style={styles.muted}>The Deskling character is embedded in EcoGuardian. Reminder and movement preferences are stored locally; the full idle-walk behavior is still being wired into the widget.</Text>
           <Toggle label="Stroll while EcoGuardian is idle" value={data.idleStrolls} onValueChange={(value) => save({ idleStrolls: value })} />
           <Text style={styles.body}>Pause between strolls; nap after {data.napAfterBreaks} breaks.</Text>
           <View style={styles.characterRow}>
@@ -147,6 +168,13 @@ export default function DesklingCompanion() {
             <Action onPress={() => { reactDeskling('greet'); }}>Click to greet Milo</Action>
             <Action secondary onPress={() => { reactDeskling('greet'); }}>Bring Milo back</Action>
           </View>
+        </View>
+        <View style={styles.card}>
+          <Text style={styles.heading}>Talk to Milo</Text>
+          <Text style={styles.muted}>Type a quick question. Milo can use the tasks saved in this companion center; replies are spoken aloud on this device.</Text>
+          <TextInput value={messageDraft} onChangeText={setMessageDraft} placeholder="What’s next?" placeholderTextColor="#849087" style={styles.input} onSubmitEditing={sendToMilo} />
+          <Action onPress={sendToMilo}>Ask Milo</Action>
+          {miloReply ? <Text style={styles.reply}>{miloReply}</Text> : null}
         </View>
         <View style={styles.card}>
           <Text style={styles.heading}>Gentle reminders</Text>
@@ -246,6 +274,7 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderColor: '#DCE3DA', backgroundColor: '#FAFBF8', color: '#18241D', borderRadius: 12, paddingHorizontal: 13, paddingVertical: 11, fontSize: 14 },
   multiline: { minHeight: 90, textAlignVertical: 'top' },
   caption: { color: '#758178', fontSize: 11, lineHeight: 16 },
+  reply: { color: '#183D2D', backgroundColor: '#EAF3E9', padding: 12, borderRadius: 11, fontSize: 13, lineHeight: 18 },
   privacy: { color: '#74521D', backgroundColor: '#FFF4D7', padding: 12, borderRadius: 11, fontSize: 12, lineHeight: 18 },
   warning: { color: '#AE4F28', fontSize: 11, marginTop: 3 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#EEF1EC' },
