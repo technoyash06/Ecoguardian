@@ -2,7 +2,6 @@ const { app, BrowserWindow, Menu, ipcMain, protocol, session, shell } = require(
 const { execFile } = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
 
 const APPLE_CALENDAR_SCRIPT = `
 tell application "Calendar"
@@ -196,7 +195,7 @@ app.whenReady().then(() => {
     catch (error) { return { error: error.message || 'Could not read Apple Calendar.' }; }
   });
   const exportDirectory = path.join(__dirname, '..', 'dist');
-  protocol.handle('kindred', (request) => {
+  protocol.handle('kindred', async (request) => {
     const requestUrl = new URL(request.url);
     let pathname = decodeURIComponent(requestUrl.pathname);
     if (pathname === '/' || pathname === '') pathname = '/index.html';
