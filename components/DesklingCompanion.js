@@ -35,6 +35,7 @@ const DEFAULTS = {
   meetingNotes: '',
   followUp: '',
   actionItems: '',
+  calendarEvents: [],
 };
 
 const characters = ['Milo', 'Pip', 'Nora', 'Bolt', 'Kai'];
@@ -68,6 +69,7 @@ export default function DesklingCompanion() {
   const [actionDraft, setActionDraft] = useState('');
   const [messageDraft, setMessageDraft] = useState('');
   const [miloReply, setMiloReply] = useState('');
+  const [calendarBusy, setCalendarBusy] = useState(false);
   const [reminderDraft, setReminderDraft] = useState('');
   const [reminderMinutes, setReminderMinutes] = useState('30');
   const [urgentReminder, setUrgentReminder] = useState(false);
@@ -175,6 +177,36 @@ export default function DesklingCompanion() {
   const setHabitEnabled = (kind, value, intervalMinutes) => {
     const key = kind === 'stretch' ? 'nextStretchAt' : 'nextWaterAt';
     save({ [kind]: value, [key]: value ? Date.now() + intervalMinutes * 60 * 1000 : 0 });
+  };
+
+  const connectAppleCalendar = async () => {
+    const bridge = typeof window !== 'undefined' ? window.ecoguardianNative : null;
+    if (!bridge || typeof bridge.listAppleCalendarEvents !== 'function') {
+      notifySetup('Apple Calendar on this macOS app');
+      return;
+    }
+    setCalendarBusy(true);
+    try {
+      const result = await bridge.listAppleCalendarEvents();
+      if (result?.error) throw new Error(result.error);
+      const events = String(result?.eventsText || '').split(/\r?\n/).filter(Boolean).map((line) => {
+        const [title, timestamp] = line.split('\t');
+        return { id: String(title || '') + ':' + String(timestamp || ''), title: title || 'Calendar event', startAt: Number(timestamp) * 1000 };
+      }).filter((event) => Number.isFinite(event.startAt));
+      const now = Date.now();
+      const eventReminders = events.filter((event) => event.startAt - 5 * 60 * 1000 > now).map((event) => ({
+        id: 'calendar:' + event.id,
+        text: event.title + ' starts in 5 minutes.',
+        dueAt: event.startAt - 5 * 60 * 1000,
+        urgent: false, headSent: true, calendarEvent: true,
+      }));
+      save({ calendarEvents: events, calendarProvider: 'apple', reminders: [...(data.reminders || []).filter((item) => !item.calendarEvent), ...eventReminders] });
+      Alert.alert('Apple Calendar connected', events.length + ' events found in the next 7 days. Milo will remind you 5 minutes before upcoming meetings while EcoGuardian is open.');
+    } catch (error) {
+      Alert.alert('Could not read Apple Calendar', error?.message || 'Check macOS Calendar permissions, then try again.');
+    } finally {
+      setCalendarBusy(false);
+    }
   };
 
   const addTask = () => {
@@ -322,9 +354,10 @@ export default function DesklingCompanion() {
           <Text style={styles.heading}>Calendar reminders</Text>
           <Text style={styles.muted}>Connect a calendar to get meeting reminders and use your real schedule in the planner.</Text>
           <View style={styles.buttonRow}>
-            {isApple ? <Action secondary onPress={() => notifySetup('Apple Calendar')}>Connect Apple Calendar</Action> : null}
-            <Action onPress={() => notifySetup('Google Calendar')}>Connect Google Calendar</Action>
+            {isApple ? <Action secondary onPress={connectAppleCalendar}>{calendarBusy ? 'Connecting…' : 'Connect / refresh Apple Calendar'}</Action> : null}
+            {!isApple ? <Action onPress={() => notifySetup('Google Calendar')}>Connect Google Calendar</Action> : null}
           </View>
+          {(data.calendarEvents || []).map((event) => <View key={event.id} style={styles.listRow}><Text style={[styles.body, { flex: 1 }]}>{event.title} · {new Date(event.startAt).toLocaleString()}</Text></View>)}
         </View>
       </> : null}
 
