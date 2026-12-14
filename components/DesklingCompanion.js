@@ -60,6 +60,7 @@ export default function DesklingCompanion() {
   const [taskTitle, setTaskTitle] = useState('');
   const [taskTime, setTaskTime] = useState('');
   const [memoryDraft, setMemoryDraft] = useState('');
+  const [editingMemoryId, setEditingMemoryId] = useState(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [messageDraft, setMessageDraft] = useState('');
   const [miloReply, setMiloReply] = useState('');
@@ -188,7 +189,12 @@ export default function DesklingCompanion() {
   const addMemory = () => {
     const text = memoryDraft.trim();
     if (!text) return;
-    save({ memories: [...data.memories, { id: String(Date.now()), text }] });
+    if (editingMemoryId) {
+      save({ memories: data.memories.map((item) => item.id === editingMemoryId ? { ...item, text } : item) });
+      setEditingMemoryId(null);
+    } else {
+      save({ memories: [...data.memories, { id: String(Date.now()), text }] });
+    }
     setMemoryDraft('');
   };
 
@@ -332,12 +338,12 @@ export default function DesklingCompanion() {
         <Text style={styles.heading}>Milo’s memory</Text>
         <Text style={styles.muted}>Memory is saved on this device. Add something only when you choose, and review or delete it any time.</Text>
         <TextInput value={memoryDraft} onChangeText={setMemoryDraft} placeholder="A routine, preference, or name to remember" placeholderTextColor="#849087" style={styles.input} />
-        <Action onPress={addMemory}>Remember this</Action>
+        <View style={styles.buttonRow}><Action onPress={addMemory}>{editingMemoryId ? 'Save changes' : 'Remember this'}</Action>{editingMemoryId ? <Action secondary onPress={() => { setEditingMemoryId(null); setMemoryDraft(''); }}>Cancel</Action> : null}</View>
         <View style={styles.buttonRow}>
           <Action secondary onPress={() => Share.share({ message: data.memories.map((item) => item.text).join('\n') || 'No Milo memories saved.' })}>Export memories</Action>
           <Action secondary onPress={() => Alert.alert('Delete all memories?', 'This removes every saved Milo memory from this device.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete all', style: 'destructive', onPress: () => save({ memories: [] }) }])}>Delete all</Action>
         </View>
-        {data.memories.map((item) => <View key={item.id} style={styles.listRow}><Text style={[styles.body, { flex: 1 }]}>{item.text}</Text><Pressable onPress={() => save({ memories: data.memories.filter((entry) => entry.id !== item.id) })}><Text style={styles.remove}>Delete</Text></Pressable></View>)}
+        {data.memories.map((item) => <View key={item.id} style={styles.listRow}><Text style={[styles.body, { flex: 1 }]}>{item.text}</Text><Pressable onPress={() => { setEditingMemoryId(item.id); setMemoryDraft(item.text); }}><Text style={styles.actionText}>Edit</Text></Pressable><Pressable onPress={() => { if (editingMemoryId === item.id) { setEditingMemoryId(null); setMemoryDraft(''); } save({ memories: data.memories.filter((entry) => entry.id !== item.id) }); }}><Text style={styles.remove}>Delete</Text></Pressable></View>)}
       </View> : null}
     </View>
   );
