@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Speech from 'expo-speech';
-import { hideDeskling, reactDeskling, setDesklingCharacter, showDeskling } from '../lib/deskling';
+import { hideDeskling, reactDeskling, setDesklingCharacter, setDesklingIdleEnabled, showDeskling } from '../lib/deskling';
 
 const KEY = 'ecoguardian-deskling-suite-v1';
 const DEFAULTS = {
@@ -78,7 +78,7 @@ export default function DesklingCompanion() {
     AsyncStorage.getItem(KEY).then((raw) => {
       if (!active) return;
       if (raw) {
-        try { const restored = { ...DEFAULTS, ...JSON.parse(raw) }; setData(restored); setActionDraft(restored.actionItems || ''); setDesklingCharacter(String(restored.character || 'milo').toLowerCase()); } catch (_) {}
+        try { const restored = { ...DEFAULTS, ...JSON.parse(raw) }; setData(restored); setActionDraft(restored.actionItems || ''); setDesklingCharacter(String(restored.character || 'milo').toLowerCase()); setDesklingIdleEnabled(restored.idleStrolls !== false); } catch (_) {}
       }
       setLoaded(true);
     }).catch(() => setLoaded(true));
@@ -266,8 +266,8 @@ export default function DesklingCompanion() {
       {page === 'Companion' ? <>
         <View style={styles.card}>
           <Text style={styles.heading}>Milo’s routine</Text>
-          <Text style={styles.muted}>The Deskling character is embedded in EcoGuardian. Reminder and movement preferences are stored locally; the full idle-walk behavior is still being wired into the widget.</Text>
-          <Toggle label="Stroll while EcoGuardian is idle" value={data.idleStrolls} onValueChange={(value) => save({ idleStrolls: value })} />
+          <Text style={styles.muted}>The Deskling character strolls along the app’s bottom edge while you’re idle, pauses for a gentle reminder, and naps briefly after two breaks. Drag the handle to move Milo along the bottom.</Text>
+          <Toggle label="Stroll while EcoGuardian is idle" value={data.idleStrolls} onValueChange={(value) => { save({ idleStrolls: value }); setDesklingIdleEnabled(value); }} />
           <Text style={styles.body}>Pause between strolls; nap after {data.napAfterBreaks} breaks.</Text>
           <View style={styles.characterRow}>
             {characters.map((name) => <Pressable key={name} onPress={() => { save({ character: name }); setDesklingCharacter(name.toLowerCase()); }} style={[styles.character, data.character === name && styles.selectedCharacter]}><Text style={styles.characterText}>{name}</Text></Pressable>)}
