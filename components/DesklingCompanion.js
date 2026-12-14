@@ -1,0 +1,253 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Alert,
+  Platform,
+  Pressable,
+  Share,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { reactDeskling } from '../lib/deskling';
+
+const KEY = 'ecoguardian-deskling-suite-v1';
+const DEFAULTS = {
+  character: 'Milo',
+  idleStrolls: true,
+  stretch: true,
+  water: true,
+  customReminder: '',
+  napAfterBreaks: 2,
+  tasks: [],
+  memories: [],
+  meetingAssistant: false,
+  meetingNotes: '',
+  followUp: '',
+};
+
+const characters = ['Milo', 'Pip', 'Nora', 'Bolt', 'Kai'];
+
+function Action({ children, onPress, secondary = false }) {
+  return (
+    <Pressable onPress={onPress} style={[styles.action, secondary && styles.secondaryAction]}>
+      <Text style={[styles.actionText, secondary && styles.secondaryText]}>{children}</Text>
+    </Pressable>
+  );
+}
+
+function Toggle({ label, value, onValueChange }) {
+  return (
+    <View style={styles.toggleRow}>
+      <Text style={styles.body}>{label}</Text>
+      <Switch value={value} onValueChange={onValueChange} trackColor={{ false: '#D7DED7', true: '#79B276' }} />
+    </View>
+  );
+}
+
+export default function DesklingCompanion() {
+  const [data, setData] = useState(DEFAULTS);
+  const [loaded, setLoaded] = useState(false);
+  const [page, setPage] = useState('Companion');
+  const [taskTitle, setTaskTitle] = useState('');
+  const [taskTime, setTaskTime] = useState('');
+  const [memoryDraft, setMemoryDraft] = useState('');
+  const [noteDraft, setNoteDraft] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(KEY).then((raw) => {
+      if (!active) return;
+      if (raw) {
+        try { setData({ ...DEFAULTS, ...JSON.parse(raw) }); } catch (_) {}
+      }
+      setLoaded(true);
+    }).catch(() => setLoaded(true));
+    return () => { active = false; };
+  }, []);
+
+  const save = (patch) => {
+    setData((previous) => {
+      const next = { ...previous, ...patch };
+      AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  };
+
+  const notifySetup = (service) => Alert.alert(
+    service + ' is not connected',
+    'This control center is ready for the integration, but EcoGuardian still needs its provider sign-in and permissions configured before it can access your account.',
+  );
+
+  const addTask = () => {
+    const title = taskTitle.trim();
+    if (!title) return;
+    const task = { id: String(Date.now()), title, time: taskTime.trim() || 'Unscheduled', approved: false };
+    save({ tasks: [...data.tasks, task] });
+    setTaskTitle('');
+    setTaskTime('');
+  };
+
+  const moveTask = (id) => {
+    save({ tasks: data.tasks.map((task) => task.id === id ? { ...task, time: 'Free time', approved: true } : task) });
+  };
+
+  const addMemory = () => {
+    const text = memoryDraft.trim();
+    if (!text) return;
+    save({ memories: [...data.memories, { id: String(Date.now()), text }] });
+    setMemoryDraft('');
+  };
+
+  const buildFollowUp = () => {
+    const text = noteDraft.trim();
+    if (!text) {
+      Alert.alert('Add meeting notes first', 'Milo can draft a recap from notes you enter here. Nothing will be sent.');
+      return;
+    }
+    const draft = 'Subject: Meeting follow-up\n\n' + text + (data.followUp.trim() ? '\n\nAction items:\n' + data.followUp.trim() : '');
+    save({ meetingNotes: text, followUp: draft });
+    Alert.alert('Draft ready', 'Your recap is saved in this app. Milo will not send it.');
+  };
+
+  const pages = ['Companion', 'Plan', 'Meetings', 'Memory'];
+  const isApple = Platform.OS === 'ios' || Platform.OS === 'macos' || (
+    Platform.OS === 'web' && typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test((navigator.platform || '') + ' ' + (navigator.userAgent || ''))
+  );
+
+  if (!loaded) return <View style={styles.card}><Text style={styles.body}>Loading Milo’s settings…</Text></View>;
+
+  return (
+    <View style={styles.wrap}>
+      <View style={styles.intro}>
+        <Text style={styles.kicker}>YOUR DESKLING</Text>
+        <Text style={styles.title}>Milo’s companion center</Text>
+        <Text style={styles.muted}>Set up gentle reminders, plan your day, and control what Milo remembers.</Text>
+      </View>
+      <View style={styles.tabs}>
+        {pages.map((item) => (
+          <Pressable key={item} onPress={() => setPage(item)} style={[styles.tab, page === item && styles.activeTab]}>
+            <Text style={[styles.tabText, page === item && styles.activeTabText]}>{item}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {page === 'Companion' ? <>
+        <View style={styles.card}>
+          <Text style={styles.heading}>Milo’s routine</Text>
+          <Text style={styles.muted}>The Deskling embed supplies Milo’s character. These saved preferences are ready to drive EcoGuardian’s idle companion behavior.</Text>
+          <Toggle label="Stroll while EcoGuardian is idle" value={data.idleStrolls} onValueChange={(value) => save({ idleStrolls: value })} />
+          <Text style={styles.body}>Pause between strolls; nap after {data.napAfterBreaks} breaks.</Text>
+          <View style={styles.characterRow}>
+            {characters.map((name) => <Pressable key={name} onPress={() => save({ character: name })} style={[styles.character, data.character === name && styles.selectedCharacter]}><Text style={styles.characterText}>{name}</Text></Pressable>)}
+          </View>
+          <View style={styles.buttonRow}>
+            <Action onPress={() => { reactDeskling('greet'); }}>Click to greet Milo</Action>
+            <Action secondary onPress={() => { reactDeskling('greet'); }}>Bring Milo back</Action>
+          </View>
+        </View>
+        <View style={styles.card}>
+          <Text style={styles.heading}>Gentle reminders</Text>
+          <Toggle label="Stretch break · every 45 minutes" value={data.stretch} onValueChange={(value) => save({ stretch: value })} />
+          <Toggle label="Water break · every hour" value={data.water} onValueChange={(value) => save({ water: value })} />
+          <TextInput value={data.customReminder} onChangeText={(value) => save({ customReminder: value })} placeholder="Add a custom reminder" placeholderTextColor="#849087" style={styles.input} />
+          <Text style={styles.caption}>The mockup’s call-aware timing and urgent 15-minute heads-up still need call/calendar event integration.</Text>
+        </View>
+      </> : null}
+
+      {page === 'Plan' ? <>
+        <View style={styles.card}>
+          <Text style={styles.heading}>Plan my day</Text>
+          <Text style={styles.muted}>Add tasks and a time to spot duplicate slots. Suggested changes wait for your approval.</Text>
+          <TextInput value={taskTitle} onChangeText={setTaskTitle} placeholder="Task name" placeholderTextColor="#849087" style={styles.input} />
+          <TextInput value={taskTime} onChangeText={setTaskTime} placeholder="Time, e.g. 10:00" placeholderTextColor="#849087" style={styles.input} />
+          <Action onPress={addTask}>Add task</Action>
+          {data.tasks.map((task) => {
+            const duplicate = task.time !== 'Unscheduled' && task.time !== 'Free time' && data.tasks.some((other) => other.id !== task.id && other.time === task.time);
+            return <View key={task.id} style={styles.listRow}>
+              <View style={{ flex: 1 }}><Text style={styles.body}>{task.time} · {task.title}</Text>{duplicate ? <Text style={styles.warning}>Time conflict · suggested move to free time</Text> : null}</View>
+              {duplicate ? <Action secondary onPress={() => moveTask(task.id)}>Approve</Action> : null}
+            </View>;
+          })}
+        </View>
+        <View style={styles.card}>
+          <Text style={styles.heading}>Calendar reminders</Text>
+          <Text style={styles.muted}>Connect a calendar to get meeting reminders and use your real schedule in the planner.</Text>
+          <View style={styles.buttonRow}>
+            {isApple ? <Action secondary onPress={() => notifySetup('Apple Calendar')}>Connect Apple Calendar</Action> : null}
+            <Action onPress={() => notifySetup('Google Calendar')}>Connect Google Calendar</Action>
+          </View>
+        </View>
+      </> : null}
+
+      {page === 'Meetings' ? <>
+        <View style={styles.card}>
+          <Text style={styles.heading}>Meeting assistant</Text>
+          <Text style={styles.muted}>Off by default. Meeting capture and automatic summaries are not connected in this build.</Text>
+          <Toggle label="Enable meeting assistant" value={data.meetingAssistant} onValueChange={(value) => {
+            if (value) {
+              Alert.alert('Meeting capture is not connected', 'Before enabling this, EcoGuardian needs an audio/transcription provider, a visible recording indicator, and participant notice.');
+              return;
+            }
+            save({ meetingAssistant: false });
+          }} />
+          <Text style={styles.privacy}>When implemented: it must only capture while you turn it on, show a clear recording indicator, and remind you to tell everyone on the call.</Text>
+        </View>
+        <View style={styles.card}>
+          <Text style={styles.heading}>Meeting follow-up draft</Text>
+          <TextInput value={noteDraft} onChangeText={setNoteDraft} placeholder="Paste or write meeting notes" placeholderTextColor="#849087" style={[styles.input, styles.multiline]} multiline />
+          <TextInput value={data.followUp} onChangeText={(value) => save({ followUp: value })} placeholder="Action items (optional)" placeholderTextColor="#849087" style={[styles.input, styles.multiline]} multiline />
+          <Action onPress={buildFollowUp}>Create recap draft</Action>
+          <Text style={styles.caption}>Drafts stay here; nothing is emailed automatically.</Text>
+        </View>
+      </> : null}
+
+      {page === 'Memory' ? <View style={styles.card}>
+        <Text style={styles.heading}>Milo’s memory</Text>
+        <Text style={styles.muted}>Memory is saved on this device. Add something only when you choose, and review or delete it any time.</Text>
+        <TextInput value={memoryDraft} onChangeText={setMemoryDraft} placeholder="A routine, preference, or name to remember" placeholderTextColor="#849087" style={styles.input} />
+        <Action onPress={addMemory}>Remember this</Action>
+        <View style={styles.buttonRow}>
+          <Action secondary onPress={() => Share.share({ message: data.memories.map((item) => item.text).join('\n') || 'No Milo memories saved.' })}>Export memories</Action>
+          <Action secondary onPress={() => Alert.alert('Delete all memories?', 'This removes every saved Milo memory from this device.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete all', style: 'destructive', onPress: () => save({ memories: [] }) }])}>Delete all</Action>
+        </View>
+        {data.memories.map((item) => <View key={item.id} style={styles.listRow}><Text style={[styles.body, { flex: 1 }]}>{item.text}</Text><Pressable onPress={() => save({ memories: data.memories.filter((entry) => entry.id !== item.id) })}><Text style={styles.remove}>Delete</Text></Pressable></View>)}
+      </View> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { gap: 14, marginBottom: 28 },
+  intro: { paddingTop: 8, paddingBottom: 4 },
+  kicker: { color: '#65806B', fontSize: 11, fontWeight: '900', letterSpacing: 1.5 },
+  title: { color: '#183D2D', fontSize: 25, fontWeight: '900', marginTop: 5 },
+  heading: { color: '#183D2D', fontSize: 18, fontWeight: '900', marginBottom: 7 },
+  muted: { color: '#78847B', fontSize: 13, lineHeight: 19, marginBottom: 9 },
+  body: { color: '#25352A', fontSize: 14, lineHeight: 20 },
+  card: { backgroundColor: '#FFFFFF', borderColor: '#E4E9E1', borderWidth: 1, borderRadius: 18, padding: 16, gap: 10 },
+  tabs: { flexDirection: 'row', gap: 7, flexWrap: 'wrap' },
+  tab: { borderRadius: 20, paddingVertical: 9, paddingHorizontal: 14, backgroundColor: '#EDF1EA' },
+  activeTab: { backgroundColor: '#183D2D' },
+  tabText: { color: '#53665A', fontWeight: '800', fontSize: 12 },
+  activeTabText: { color: '#FFFFFF' },
+  toggleRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderBottomWidth: 1, borderBottomColor: '#EEF1EC' },
+  characterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  character: { paddingHorizontal: 13, paddingVertical: 9, borderRadius: 20, backgroundColor: '#F3F5F1', borderWidth: 1, borderColor: '#E5E9E2' },
+  selectedCharacter: { borderColor: '#4578F5', backgroundColor: '#EDF2FF' },
+  characterText: { fontWeight: '700', color: '#25352A' },
+  buttonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  action: { alignSelf: 'flex-start', backgroundColor: '#183D2D', borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14 },
+  secondaryAction: { backgroundColor: '#EAF3E9' },
+  actionText: { color: '#FFFFFF', fontWeight: '800', fontSize: 12 },
+  secondaryText: { color: '#183D2D' },
+  input: { borderWidth: 1, borderColor: '#DCE3DA', backgroundColor: '#FAFBF8', color: '#18241D', borderRadius: 12, paddingHorizontal: 13, paddingVertical: 11, fontSize: 14 },
+  multiline: { minHeight: 90, textAlignVertical: 'top' },
+  caption: { color: '#758178', fontSize: 11, lineHeight: 16 },
+  privacy: { color: '#74521D', backgroundColor: '#FFF4D7', padding: 12, borderRadius: 11, fontSize: 12, lineHeight: 18 },
+  warning: { color: '#AE4F28', fontSize: 11, marginTop: 3 },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#EEF1EC' },
+  remove: { color: '#A94B34', fontWeight: '800', fontSize: 12 },
+});
