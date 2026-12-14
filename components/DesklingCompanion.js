@@ -41,6 +41,49 @@ const DEFAULTS = {
 
 const characters = ['Milo', 'Pip', 'Nora', 'Bolt', 'Kai'];
 
+function clockMinutes(value) {
+  const match = String(value || '').trim().match(/^(\\d{1,2}):(\\d{2})(?:\\s*(AM|PM))?$/i);
+  if (!match) return null;
+  let hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (minute > 59 || hour > 23) return null;
+  if (match[3]) {
+    if (hour < 1 || hour > 12) return null;
+    hour = (hour % 12) + (/PM/i.test(match[3]) ? 12 : 0);
+  }
+  return hour * 60 + minute;
+}
+
+function clockLabel(minutes) {
+  const hour = Math.floor(minutes / 60);
+  return String(hour).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
+}
+
+function suggestTaskTime(taskId, tasks, calendarEvents) {
+  const task = tasks.find((item) => item.id === taskId);
+  const duration = Math.max(15, Number(task?.durationMin) || 30);
+  const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+  const startOfDay = dayStart.getTime();
+  const occupied = [
+    ...tasks.filter((item) => item.id !== taskId).map((item) => {
+      const start = clockMinutes(item.time);
+      return start === null ? null : { start, end: start + Math.max(15, Number(item.durationMin) || 30) };
+    }),
+    ...(calendarEvents || []).map((event) => {
+      const start = Number.isFinite(event.startAt) && new Date(event.startAt).toDateString() === dayStart.toDateString()
+        ? new Date(event.startAt).getHours() * 60 + new Date(event.startAt).getMinutes() : null;
+      const endDate = Number.isFinite(event.endAt) ? new Date(event.endAt) : null;
+      const end = endDate && endDate.toDateString() === dayStart.toDateString()
+        ? endDate.getHours() * 60 + endDate.getMinutes() : (start === null ? null : start + 30);
+      return start === null ? null : { start, end: Math.max(start + 15, end || start + 30) };
+    }),
+  ].filter(Boolean);
+  for (let candidate = 8 * 60; candidate + duration <= 20 * 60; candidate += 15) {
+    if (!occupied.some((slot) => candidate < slot.end && candidate + duration > slot.start)) return clockLabel(candidate);
+  }
+  return null;
+}
+
 function Action({ children, onPress, secondary = false }) {
   return (
     <Pressable onPress={onPress} style={[styles.action, secondary && styles.secondaryAction]}>
@@ -90,7 +133,17 @@ export default function DesklingCompanion({ supabase }) {
     AsyncStorage.getItem(KEY).then((raw) => {
       if (!active) return;
       if (raw) {
-        try { const restored = { ...DEFAULTS, ...JSON.parse(raw) }; setData(restored); setActionDraft(restored.actionItems || ''); setDesklingCharacter(String(restored.character || 'milo').toLowerCase()); setDesklingIdleEnabled(restored.idleStrolls !== false); } catch (_) {}
+        try {
+          const restored = { ...DEFAULTS, ...JSON.parse(raw) };
+          const now = Date.now();
+          if (restored.stretch && !Number(restored.nextStretchAt)) restored.nextStretchAt = now + Math.max(5, Number(restored.stretchIntervalMin) || 45) * 60000;
+          if (restored.water && !Number(restored.nextWaterAt)) restored.nextWaterAt = now + Math.max(5, Number(restored.waterIntervalMin) || 60) * 60000;
+          setData(restored);
+          setActionDraft(restored.actionItems || '');
+          setDesklingCharacter(String(restored.character || 'milo').toLowerCase());
+          setDesklingIdleEnabled(restored.idleStrolls !== false);
+          AsyncStorage.setItem(KEY, JSON.stringify(restored)).catch(() => {});
+        } catch (_) {}
       }
       setLoaded(true);
     }).catch(() => setLoaded(true));
@@ -104,7 +157,7 @@ export default function DesklingCompanion({ supabase }) {
       const now = Date.now();
       const pending = data.reminders || [];
       for (const reminder of pending) {
-        if (!reminder.headSent && reminder.urgent && now >= reminder.dueAt - 15 * 60 * 1000) {
+        if (!reminder.headSent && reminder.urgent && reminder.dueAt > now && now >= reminder.dueAt - 15 * 60 * 1000) {
           const key = 'head:' + reminder.id;
           if (!firedAlerts.current.has(key)) {
             firedAlerts.current.add(key);
@@ -173,15 +226,17 @@ export default function DesklingCompanion({ supabase }) {
     ]);
   };
 
-  const addReminder = () => {
-    const text = reminderDraft.trim();
-    const minutes = Math.max(1, Number.parseInt(reminderMinutes, 10) || 30);
-    if (!text) return;
+  const addReminder = (textValue = reminderDraft, minuteValue = reminderMinutes, urgentValue = urgentReminder) => {
+    const text = String(textValue || '').trim();
+    const minutes = Math.max(1, Number.parseInt(minuteValue, 10) || 30);
+    if (!text) return false;
     save({ reminders: [...(data.reminders || []), {
-      id: String(Date.now()), text, dueAt: Date.now() + minutes * 60 * 1000, urgent: urgentReminder, headSent: false,
+      id: String(Date.now()) + Math.random().toString(36).slice(2, 6),
+      text, dueAt: Date.now() + minutes * 60 * 1000, urgent: urgentValue, headSent: false,
     }] });
     setReminderDraft('');
     setUrgentReminder(false);
+    return true;
   };
 
   const setHabitEnabled = (kind, value, intervalMinutes) => {
@@ -230,7 +285,8 @@ export default function DesklingCompanion({ supabase }) {
       const payload = await response.json();
       const events = (payload.items || []).map((item) => {
         const raw = item.start?.dateTime || (item.start?.date ? item.start.date + 'T09:00:00' : '');
-        return { id: String(item.id || item.summary || Math.random()), title: item.summary || 'Calendar event', startAt: Date.parse(raw) };
+        const endRaw = item.end?.dateTime || (item.end?.date ? item.end.date + 'T09:30:00' : '');
+        return { id: String(item.id || item.summary || Math.random()), title: item.summary || 'Calendar event', startAt: Date.parse(raw), endAt: Date.parse(endRaw) };
       }).filter((event) => Number.isFinite(event.startAt));
       const now = Date.now();
       const eventReminders = events.filter((event) => event.startAt - 5 * 60 * 1000 > now).map((event) => ({
@@ -283,8 +339,8 @@ export default function DesklingCompanion({ supabase }) {
     setTaskTime('');
   };
 
-  const moveTask = (id) => {
-    save({ tasks: data.tasks.map((task) => task.id === id ? { ...task, time: 'Free time', approved: true } : task) });
+  const moveTask = (id, suggestedTime) => {
+    save({ tasks: data.tasks.map((task) => task.id === id ? { ...task, time: suggestedTime || 'Unscheduled', approved: true } : task) });
   };
 
   const addMemory = () => {
@@ -309,8 +365,15 @@ export default function DesklingCompanion({ supabase }) {
     else if ((lower.includes('free') || lower.includes('available')) && !nextTask) reply = 'Your day has no scheduled tasks here yet.';
     else if (lower.includes('free') || lower.includes('available')) reply = 'Your next saved task is ' + nextTask.title + ' at ' + nextTask.time + '.';
     else if (lower.startsWith('remind me to ')) {
-      const reminder = message.slice('remind me to '.length).trim();
-      if (reminder) { save({ customReminder: reminder }); reply = 'I saved that reminder preference: ' + reminder + '.'; }
+      const request = message.slice('remind me to '.length).trim();
+      const match = request.match(/^(.*?)\s+in\s+(\d+)\s*(minutes?|mins?|hours?|hrs?)$/i);
+      if (match && match[1].trim()) {
+        const amount = Number(match[2]) * (/^h/i.test(match[3]) ? 60 : 1);
+        if (addReminder(match[1].trim(), amount, false)) reply = 'I’ll remind you to ' + match[1].trim() + ' in ' + amount + ' minutes.';
+      } else if (request) {
+        save({ customReminder: request });
+        reply = 'I saved that as your custom reminder. You can schedule it in Gentle reminders.';
+      }
     }
     setMiloReply(reply);
     setMessageDraft('');
@@ -408,10 +471,30 @@ export default function DesklingCompanion({ supabase }) {
           <TextInput value={taskTime} onChangeText={setTaskTime} placeholder="Time, e.g. 10:00" placeholderTextColor="#849087" style={styles.input} />
           <Action onPress={addTask}>Add task</Action>
           {data.tasks.map((task) => {
-            const duplicate = task.time !== 'Unscheduled' && task.time !== 'Free time' && data.tasks.some((other) => other.id !== task.id && other.time === task.time);
+            const startsAt = clockMinutes(task.time);
+            const duration = Math.max(15, Number(task.durationMin) || 30);
+            const conflictsWithTask = startsAt !== null && data.tasks.some((other) => {
+              if (other.id === task.id) return false;
+              const otherStart = clockMinutes(other.time);
+              return otherStart !== null && startsAt < otherStart + Math.max(15, Number(other.durationMin) || 30) && startsAt + duration > otherStart;
+            });
+            const conflictsWithEvent = startsAt !== null && (data.calendarEvents || []).some((event) => {
+              const eventDate = new Date(event.startAt);
+              if (!Number.isFinite(event.startAt) || eventDate.toDateString() !== new Date().toDateString()) return false;
+              const eventStart = eventDate.getHours() * 60 + eventDate.getMinutes();
+              const eventEndDate = Number.isFinite(event.endAt) ? new Date(event.endAt) : null;
+              const eventEnd = eventEndDate && eventEndDate.toDateString() === new Date().toDateString()
+                ? eventEndDate.getHours() * 60 + eventEndDate.getMinutes() : eventStart + 30;
+              return startsAt < eventEnd && startsAt + duration > eventStart;
+            });
+            const conflict = conflictsWithTask || conflictsWithEvent;
+            const suggestion = conflict ? suggestTaskTime(task.id, data.tasks, data.calendarEvents) : null;
             return <View key={task.id} style={styles.listRow}>
-              <View style={{ flex: 1 }}><Text style={styles.body}>{task.time} · {task.title}</Text>{duplicate ? <Text style={styles.warning}>Time conflict · suggested move to free time</Text> : null}</View>
-              {duplicate ? <Action secondary onPress={() => moveTask(task.id)}>Approve</Action> : null}
+              <View style={{ flex: 1 }}>
+                <Text style={styles.body}>{task.time} · {task.title}</Text>
+                {conflict ? <Text style={styles.warning}>Schedule conflict · suggested time: {suggestion || 'no free slot found today'}</Text> : null}
+              </View>
+              {conflict && suggestion ? <Action secondary onPress={() => moveTask(task.id, suggestion)}>Approve {suggestion}</Action> : null}
             </View>;
           })}
         </View>
