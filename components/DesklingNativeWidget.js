@@ -114,6 +114,7 @@ export default function DesklingNativeWidget() {
   const animation = useRef(null);
   const timer = useRef(null);
   const lastActivity = useRef(Date.now());
+  const idleEnabled = useRef(true);
   const dragStartX = useRef(currentX.current);
   const dragResponder = useRef(PanResponder.create({
     onStartShouldSetPanResponder: () => false,
@@ -141,6 +142,7 @@ export default function DesklingNativeWidget() {
   useEffect(() => {
     const positionListener = position.addListener(({ value }) => { currentX.current = value; });
     const walk = () => {
+      if (!idleEnabled.current) return;
       if (timer.current) clearTimeout(timer.current);
       if (Date.now() - lastActivity.current < 30000) {
         timer.current = setTimeout(walk, 30000 - (Date.now() - lastActivity.current));
@@ -184,7 +186,14 @@ export default function DesklingNativeWidget() {
       animation.current?.stop();
       if (timer.current) clearTimeout(timer.current);
       setSleeping(false);
-      timer.current = setTimeout(walk, 30000);
+      if (idleEnabled.current) timer.current = setTimeout(walk, 30000);
+    });
+    const idle = DeviceEventEmitter.addListener('ecoguardian-deskling-idle', (enabled) => {
+      idleEnabled.current = !!enabled;
+      if (timer.current) clearTimeout(timer.current);
+      animation.current?.stop();
+      setSleeping(false);
+      if (idleEnabled.current) timer.current = setTimeout(walk, 30000);
     });
     const sizeChange = Dimensions.addEventListener('change', ({ window }) => {
       trackWidth.current = window.width;
@@ -213,6 +222,7 @@ export default function DesklingNativeWidget() {
       show.remove();
       characterChange.remove();
       activity.remove();
+      idle.remove();
       sizeChange.remove();
       position.removeListener(positionListener);
       if (timer.current) clearTimeout(timer.current);
