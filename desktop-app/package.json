@@ -22,7 +22,8 @@
     },
     "files": [
       "dist/**/*",
-      "electron/main.cjs"
+      "electron/main.cjs",
+      "electron/preload.cjs"
     ],
     "npmRebuild": false,
     "forceCodeSigning": true,
@@ -48,7 +49,9 @@
       "category": "public.app-category.lifestyle",
       "extendInfo": {
         "NSCameraUsageDescription": "EcoGuardian uses your camera for video calls you choose to join.",
-        "NSMicrophoneUsageDescription": "EcoGuardian uses your microphone for voice and video calls you choose to join."
+        "NSMicrophoneUsageDescription": "EcoGuardian uses your microphone for voice and video calls you choose to join.",
+        "NSCalendarsUsageDescription": "EcoGuardian reads Apple Calendar events only when you choose to connect your calendar, so it can show meeting reminders.",
+        "NSAppleEventsUsageDescription": "EcoGuardian asks permission to read your Apple Calendar events to provide meeting reminders."
       },
       "target": [
         {
