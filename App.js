@@ -33,7 +33,7 @@ import AIChatbot from './components/AIChatbot';
 import AnimalExplorerEmbed from './components/AnimalExplorerEmbed';
 import { ANIMAL_EXPLORER_URL, WILDLIFE_IDENTIFIER_URL } from './components/animalExplorerConfig';
 import { hasValidCoordinates, mapCenterForCity } from './components/mapUrl';
-import { installDesklingEmbed, noteDesklingActivity, reactDeskling } from './lib/deskling';
+import { hideDeskling, installDesklingEmbed, noteDesklingActivity, reactDeskling, showDeskling } from './lib/deskling';
 import DesklingNativeWidget from './components/DesklingNativeWidget';
 import DesklingCompanion from './components/DesklingCompanion';
 
@@ -190,6 +190,19 @@ export default function App() {
   const [profileEditOpen, setProfileEditOpen] = useState(false);
   const [leaderboard, setLeaderboard] = useState([]);
   const [tab, setTab] = useState('Home');
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleDesklingMenu = (event) => {
+      const command = event?.detail;
+      if (command === 'companion') setTab('Companion');
+      else if (command === 'hide') hideDeskling();
+      else if (command === 'show') showDeskling();
+      else if (command === 'greet') reactDeskling('greet');
+    };
+    window.addEventListener('ecoguardian:menu', handleDesklingMenu);
+    return () => window.removeEventListener('ecoguardian:menu', handleDesklingMenu);
+  }, []);
+
   const [discoverMode, setDiscoverMode] = useState('Adopt & foster');
   const [animalExplorerMode, setAnimalExplorerMode] = useState('Species explorer');
   const [rescueFilter, setRescueFilter] = useState('All');
