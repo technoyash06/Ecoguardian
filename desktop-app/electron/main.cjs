@@ -17,7 +17,8 @@ tell application "Calendar"
     repeat with calendarEvent in (every event of calendarItem whose start date ≥ rangeStart and start date ≤ rangeEnd)
       set eventStart to start date of calendarEvent
       set eventEpoch to (eventStart - epochStart) as integer
-      set outputText to outputText & (summary of calendarEvent as text) & tab & (eventEpoch as text) & linefeed
+      set eventEndEpoch to (end date of calendarEvent - epochStart) as integer
+      set outputText to outputText & (summary of calendarEvent as text) & tab & (eventEpoch as text) & tab & (eventEndEpoch as text) & linefeed
     end repeat
   end repeat
   return outputText
