@@ -83,7 +83,7 @@ export default function DesklingCompanion() {
   useEffect(() => {
     if (!loaded) return undefined;
     const tick = () => {
-      if (AppState.currentState !== 'active') return;
+      if (AppState.currentState && AppState.currentState !== 'active') return;
       const now = Date.now();
       const pending = data.reminders || [];
       for (const reminder of pending) {
@@ -99,13 +99,13 @@ export default function DesklingCompanion() {
           const key = 'due:' + reminder.id;
           if (!firedAlerts.current.has(key)) {
             firedAlerts.current.add(key);
-            Alert.alert('A reminder from Milo', reminder.text, [
-              { text: 'Yes', onPress: () => save({ reminders: (data.reminders || []).filter((item) => item.id !== reminder.id) }) },
-              { text: 'Remind me later', onPress: () => {
+            promptReminder('A reminder from Milo', reminder.text,
+              () => save({ reminders: (data.reminders || []).filter((item) => item.id !== reminder.id) }),
+              () => {
                 firedAlerts.current.delete(key);
                 save({ reminders: (data.reminders || []).map((item) => item.id === reminder.id ? { ...item, dueAt: Date.now() + 15 * 60 * 1000, headSent: true } : item) });
-              } },
-            ]);
+              },
+            );
           }
         }
       }
@@ -120,10 +120,10 @@ export default function DesklingCompanion() {
           if (firedAlerts.current.has(key)) continue;
           firedAlerts.current.add(key);
           Speech.speak(habit.text, { rate: 0.95 });
-          Alert.alert(habit.text, 'Would you like to mark this done or be reminded in 15 minutes?', [
-            { text: 'Yes', onPress: () => save({ [habit.key]: Date.now() + habit.mins * 60 * 1000 }) },
-            { text: 'Remind me later', onPress: () => save({ [habit.key]: Date.now() + 15 * 60 * 1000 }) },
-          ]);
+          promptReminder(habit.text, 'Would you like to mark this done or be reminded in 15 minutes?',
+            () => save({ [habit.key]: Date.now() + habit.mins * 60 * 1000 }),
+            () => save({ [habit.key]: Date.now() + 15 * 60 * 1000 }),
+          );
         }
       }
     };
@@ -144,6 +144,17 @@ export default function DesklingCompanion() {
     service + ' is not connected',
     'This control center is ready for the integration, but EcoGuardian still needs its provider sign-in and permissions configured before it can access your account.',
   );
+
+  const promptReminder = (title, message, onYes, onLater) => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (window.confirm(title + '\n\n' + message)) onYes(); else onLater();
+      return;
+    }
+    Alert.alert(title, message, [
+      { text: 'Yes', onPress: onYes },
+      { text: 'Remind me later', onPress: onLater },
+    ]);
+  };
 
   const addReminder = () => {
     const text = reminderDraft.trim();
