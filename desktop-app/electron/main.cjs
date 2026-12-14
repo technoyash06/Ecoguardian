@@ -6,11 +6,18 @@ const { pathToFileURL } = require('node:url');
 const APPLE_CALENDAR_SCRIPT = `
 tell application "Calendar"
   set rangeStart to current date
-  set rangeEnd to rangeStart + (24 * hours)
+  set rangeEnd to rangeStart + (7 * days)
+  set epochStart to current date
+  set year of epochStart to 1970
+  set month of epochStart to January
+  set day of epochStart to 1
+  set time of epochStart to 0
   set outputText to ""
   repeat with calendarItem in calendars
     repeat with calendarEvent in (every event of calendarItem whose start date ≥ rangeStart and start date ≤ rangeEnd)
-      set outputText to outputText & (summary of calendarEvent as text) & tab & (start date of calendarEvent as text) & linefeed
+      set eventStart to start date of calendarEvent
+      set eventEpoch to (eventStart - epochStart) as integer
+      set outputText to outputText & (summary of calendarEvent as text) & tab & (eventEpoch as text) & linefeed
     end repeat
   end repeat
   return outputText
