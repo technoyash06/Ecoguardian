@@ -21,6 +21,8 @@ const DEFAULTS = {
   idleStrolls: true,
   stretch: true,
   water: true,
+  stretchIntervalMin: 45,
+  waterIntervalMin: 60,
   customReminder: '',
   napAfterBreaks: 2,
   onCall: false,
@@ -111,8 +113,8 @@ export default function DesklingCompanion() {
         }
       }
       const habits = [
-        { key: 'nextStretchAt', enabled: data.stretch, mins: 45, text: 'Time for a stretch break.' },
-        { key: 'nextWaterAt', enabled: data.water, mins: 60, text: 'A water break might feel good.' },
+        { key: 'nextStretchAt', enabled: data.stretch, mins: Math.max(5, Number(data.stretchIntervalMin) || 45), text: 'Time for a stretch break.' },
+        { key: 'nextWaterAt', enabled: data.water, mins: Math.max(5, Number(data.waterIntervalMin) || 60), text: 'A water break might feel good.' },
       ];
       for (const habit of habits) {
         const dueAt = Number(data[habit.key] || 0);
@@ -273,8 +275,10 @@ export default function DesklingCompanion() {
         </View>
         <View style={styles.card}>
           <Text style={styles.heading}>Gentle reminders</Text>
-          <Toggle label="Stretch break · every 45 minutes" value={data.stretch} onValueChange={(value) => setHabitEnabled('stretch', value, 45)} />
-          <Toggle label="Water break · every hour" value={data.water} onValueChange={(value) => setHabitEnabled('water', value, 60)} />
+          <Text style={styles.caption}>Set repeat intervals in minutes:</Text>
+          <View style={styles.buttonRow}><TextInput value={String(data.stretchIntervalMin)} onChangeText={(value) => save({ stretchIntervalMin: value.replace(/[^0-9]/g, '') })} keyboardType="number-pad" placeholder="Stretch minutes" placeholderTextColor="#849087" style={[styles.input, { flex: 1 }]} /><TextInput value={String(data.waterIntervalMin)} onChangeText={(value) => save({ waterIntervalMin: value.replace(/[^0-9]/g, '') })} keyboardType="number-pad" placeholder="Water minutes" placeholderTextColor="#849087" style={[styles.input, { flex: 1 }]} /></View>
+          <Toggle label={"Stretch break · every " + data.stretchIntervalMin + " minutes"} value={data.stretch} onValueChange={(value) => setHabitEnabled('stretch', value, Number(data.stretchIntervalMin) || 45)} />
+          <Toggle label={"Water break · every " + data.waterIntervalMin + " minutes"} value={data.water} onValueChange={(value) => setHabitEnabled('water', value, Number(data.waterIntervalMin) || 60)} />
           <TextInput value={reminderDraft} onChangeText={setReminderDraft} placeholder="What should Milo remind you about?" placeholderTextColor="#849087" style={styles.input} />
           <View style={styles.buttonRow}>
             <TextInput value={reminderMinutes} onChangeText={setReminderMinutes} keyboardType="number-pad" placeholder="Minutes from now" placeholderTextColor="#849087" style={[styles.input, { flex: 1 }]} />
