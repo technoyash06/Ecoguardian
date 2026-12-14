@@ -143,13 +143,25 @@ export default function DesklingCompanion({ supabase }) {
           if (restored.water && !Number(restored.nextWaterAt)) restored.nextWaterAt = now + Math.max(5, Number(restored.waterIntervalMin) || 60) * 60000;
           setData(restored);
           setActionDraft(restored.actionItems || '');
+          setNoteDraft(restored.meetingNotes || '');
           setDesklingCharacter(String(restored.character || 'milo').toLowerCase());
           setDesklingIdleEnabled(restored.idleStrolls !== false);
           AsyncStorage.setItem(KEY, JSON.stringify(restored)).catch(() => {});
-        } catch (_) {}
+        } catch (_) {
+          const initial = { ...DEFAULTS, nextStretchAt: Date.now() + 45 * 60000, nextWaterAt: Date.now() + 60 * 60000 };
+          setData(initial);
+          AsyncStorage.setItem(KEY, JSON.stringify(initial)).catch(() => {});
+        }
+      } else {
+        const initial = { ...DEFAULTS, nextStretchAt: Date.now() + 45 * 60000, nextWaterAt: Date.now() + 60 * 60000 };
+        setData(initial);
+        AsyncStorage.setItem(KEY, JSON.stringify(initial)).catch(() => {});
       }
       setLoaded(true);
-    }).catch(() => setLoaded(true));
+    }).catch(() => {
+      setData({ ...DEFAULTS, nextStretchAt: Date.now() + 45 * 60000, nextWaterAt: Date.now() + 60 * 60000 });
+      setLoaded(true);
+    });
     return () => { active = false; };
   }, []);
 
