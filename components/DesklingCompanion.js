@@ -78,7 +78,7 @@ export default function DesklingCompanion() {
     AsyncStorage.getItem(KEY).then((raw) => {
       if (!active) return;
       if (raw) {
-        try { const restored = { ...DEFAULTS, ...JSON.parse(raw) }; setData(restored); setActionDraft(restored.actionItems || ''); setDesklingCharacter(restored.character.toLowerCase()); } catch (_) {}
+        try { const restored = { ...DEFAULTS, ...JSON.parse(raw) }; setData(restored); setActionDraft(restored.actionItems || ''); setDesklingCharacter(String(restored.character || 'milo').toLowerCase()); } catch (_) {}
       }
       setLoaded(true);
     }).catch(() => setLoaded(true));
