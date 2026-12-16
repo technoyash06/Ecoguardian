@@ -228,7 +228,7 @@ export default function DesklingCompanion({ supabase }) {
     'This control center is ready for the integration, but EcoGuardian still needs its provider sign-in and permissions configured before it can access your account.',
   );
 
-  const promptReminder = (title, message, onYes, onLater) => {
+  const promptReminder = (title, message, onYes, onLater) => {\n    message = typeof message === 'string' ? message : (message?.text || message?.title || 'You have a reminder.');
     if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
       if (window.confirm(title + '\n\n' + message)) onYes(); else onLater();
       return;
@@ -240,7 +240,7 @@ export default function DesklingCompanion({ supabase }) {
   };
 
   const addReminder = (textValue = reminderDraft, minuteValue = reminderMinutes, urgentValue = urgentReminder) => {
-    const text = String(textValue || '').trim();
+    const text = String(typeof textValue === 'string' ? textValue : (textValue?.text || textValue?.title || '')).trim();
     const minutes = Math.max(1, Number.parseInt(minuteValue, 10) || 30);
     if (!text) return false;
     save({ reminders: [...(data.reminders || []), {
@@ -500,7 +500,7 @@ export default function DesklingCompanion({ supabase }) {
           <Toggle label="Urgent · give me a 15-minute heads-up" value={urgentReminder} onValueChange={setUrgentReminder} />
           <Toggle label="I’m on a call · hold routine reminders" value={data.onCall} onValueChange={(value) => save({ onCall: value })} />
           <Text style={styles.caption}>Reminders run locally while EcoGuardian is open. Calendar-based call detection and background alerts still need platform integration.</Text>
-          {(data.reminders || []).map((item) => <View key={item.id} style={styles.listRow}><Text style={[styles.body, { flex: 1 }]}>{item.text} · {Math.max(0, Math.ceil((item.dueAt - Date.now()) / 60000))} min{item.urgent ? ' · urgent' : ''}</Text><Pressable onPress={() => save({ reminders: data.reminders.filter((entry) => entry.id !== item.id) })}><Text style={styles.remove}>Remove</Text></Pressable></View>)}
+          {(data.reminders || []).map((item) => <View key={item.id} style={styles.listRow}><Text style={[styles.body, { flex: 1 }]}>{typeof item.text === 'string' ? item.text : (item.text?.text || item.text?.title || 'Reminder')} · {Math.max(0, Math.ceil((item.dueAt - Date.now()) / 60000))} min{item.urgent ? ' · urgent' : ''}</Text><Pressable onPress={() => save({ reminders: data.reminders.filter((entry) => entry.id !== item.id) })}><Text style={styles.remove}>Remove</Text></Pressable></View>)}
         </View>
       </> : null}
 
