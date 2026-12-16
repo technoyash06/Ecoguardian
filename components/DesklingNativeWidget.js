@@ -152,11 +152,13 @@ export default function DesklingNativeWidget() {
     };
   }, []);
 
+  const source = useMemo(() => ({ html: WIDGET_HTML }), []);
+
   return (
     <Animated.View pointerEvents="box-none" style={[styles.overlay, { transform: [{ translateX: position }] }]}>
       {bubbleText ? <View pointerEvents="none" style={styles.speechBubble}><Text style={styles.speechText}>{bubbleText}</Text></View> : null}
       <View {...dragResponder.panHandlers} style={styles.dragHandle}><Text style={styles.dragHandleText}>⠿</Text></View>
-      <WebView ref={webView} source={useMemo(() => ({ html: WIDGET_HTML }), [])} originWhitelist={['*']} javaScriptEnabled scrollEnabled={false} bounces={false} backgroundColor="transparent" style={styles.webView} onMessage={(event) => { if (event.nativeEvent.data === 'milo-ready') pose(sleeping ? 'sleeping' : 'idle'); }} />
+      <WebView ref={webView} source={source} originWhitelist={['*']} javaScriptEnabled scrollEnabled={false} bounces={false} backgroundColor="transparent" style={styles.webView} onMessage={(event) => { if (event.nativeEvent.data === 'milo-ready') pose(sleeping ? 'sleeping' : 'idle'); }} />
     </Animated.View>
   );
 }
