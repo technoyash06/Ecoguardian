@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feat/deskling-companion-suite
+      - fix/restore-ai-chat-1.8.19
     paths:
       - App.js
       - app.json
