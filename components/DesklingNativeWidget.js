@@ -1,256 +1,154 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, DeviceEventEmitter, Dimensions, PanResponder, StyleSheet, Text, View } from 'react-native';
-import { WebView } from 'react-native-webview';
 import { setNativeDesklingReady } from '../lib/deskling';
 
-const WIDGET_HTML = `<!doctype html>
-<html lang="en">
-<head>
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <style>
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; }
-    #restore-milo {
-      position: fixed;
-      right: 16px;
-      bottom: 108px;
-      z-index: 2147483647;
-      border: 1px solid rgba(80, 90, 100, .22);
-      border-radius: 6px;
-      padding: 5px 9px;
-      background: rgba(255, 255, 255, .96);
-      color: #68717a;
-      font-family: Arial, Helvetica, sans-serif;
-      font-size: 13px;
-      font-weight: 400;
-      line-height: 1.25;
-      cursor: pointer;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, .12);
-    }
-    #restore-milo:hover { color: #263238; background: #fff; }
-  </style>
-</head>
-<body>
-  <button id="restore-milo" type="button">Bring Milo Back</button>
-  <script>
-    (function () {
-      var pending = [];
-      function react(trigger) {
-        if (typeof trigger !== 'string') return;
-        if (window.deskling && typeof window.deskling.react === 'function') {
-          try { window.deskling.react(trigger); return; } catch (_) {}
-        }
-        pending.push(trigger);
-      }
-      function receive(event) {
-        var value = event && event.data;
-        if (typeof value !== 'string') return;
-        var message;
-        try { message = JSON.parse(value); } catch (_) { return; }
-        if (!message) return;
-        if (message.type === 'show') {
-          try { window.sessionStorage.removeItem('deskling-hidden'); } catch (_) {}
-          window.location.reload();
-          return;
-        }
-        if (message.type === 'hide') {
-          if (window.deskling && typeof window.deskling.hide === 'function') {
-            try { window.deskling.hide(); } catch (_) {}
-          }
-          return;
-        }
-        if (message.type !== 'react' || !message.trigger) return;
-        react(String(message.trigger));
-      }
-      window.addEventListener('message', receive);
-      document.addEventListener('message', receive);
-      var attempts = 0;
-      var timer = window.setInterval(function () {
-        attempts += 1;
-        if (window.deskling && typeof window.deskling.react === 'function' && window.ReactNativeWebView) {
-          window.clearInterval(timer);
-          window.ReactNativeWebView.postMessage('deskling-ready');
-          pending.splice(0).forEach(function (trigger) { react(trigger); });
-        } else if (attempts > 600) {
-          window.clearInterval(timer);
-        }
-      }, 100);
-    })();
-  </script>
-  <script
-    src="https://deskling.app/embed.js"
-    data-character="milo"
-    data-body="#1f8a4c"
-    data-primary="#1f8a4c"
-    data-accent="#f28c28"
-    data-size="sm"
-    data-position="bottom-right"
-    async></script>
-  <script>
-    document.getElementById('restore-milo').addEventListener('click', function () {
-      try { window.sessionStorage.removeItem('deskling-hidden'); } catch (_) {}
-      window.location.reload();
-    });
-  </script>
-</body>
-</html>`;
+// Locally-rendered Milo: unlike the third-party iframe, every limb and pose is
+// under our control, so walking and sleeping are real character animations.
+const WIDGET_HTML = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
+#stage{position:relative;width:250px;height:180px;margin:auto}
+#milo{position:absolute;left:65px;bottom:10px;width:120px;height:155px;transform-origin:50% 88%}
+#shadow{position:absolute;left:25px;bottom:2px;width:70px;height:10px;border-radius:50%;background:rgba(37,74,48,.18)}
+#stem{position:absolute;left:59px;bottom:119px;width:3px;height:15px;border-radius:3px;background:#668f66;transform:rotate(-7deg)}
+.leaf{position:absolute;left:51px;bottom:130px;width:17px;height:9px;border-radius:100% 0 100% 0;background:#78b58a;transform:rotate(25deg)}
+.leaf.b{left:65px;bottom:132px;width:13px;height:8px;background:#5f9e78;transform:rotate(65deg) scaleX(-1)}
+#body{position:absolute;left:24px;bottom:23px;width:72px;height:91px;border-radius:48% 52% 45% 45%;background:linear-gradient(145deg,#ef9b4d,#d87531 78%);box-shadow:inset -7px -5px 0 rgba(139,68,31,.09),inset 5px 4px 0 rgba(255,207,143,.2);transform-origin:50% 85%}
+.eye{position:absolute;left:39px;top:32px;width:8px;height:13px;border-radius:60%;background:#302b2a}
+.eye:after{content:'';position:absolute;right:1px;top:2px;width:2px;height:3px;border-radius:50%;background:#fff}
+.blush{position:absolute;left:32px;top:49px;width:11px;height:6px;border-radius:50%;background:#f39a83}
+.smile{position:absolute;left:42px;top:51px;width:8px;height:5px;border-bottom:2px solid #7d422e;border-radius:0 0 9px 9px}
+.limb{position:absolute;z-index:0;width:12px;height:22px;border-radius:7px;background:#b96c37;transform-origin:50% 0}
+.leg.l{left:42px;bottom:14px}.leg.r{left:68px;bottom:14px}
+.foot{position:absolute;bottom:8px;width:18px;height:8px;border-radius:50%;background:#a85d31}
+.foot.l{left:36px}.foot.r{left:66px}
+.arm{top:71px;width:9px;height:25px;background:#d77b38}
+.arm.l{left:22px;transform:rotate(18deg)}.arm.r{left:91px;transform:rotate(-18deg)}
+#milo.walking{animation:bodybob .46s ease-in-out infinite}
+#milo.walking .leg.l{animation:legL .46s ease-in-out infinite}
+#milo.walking .leg.r{animation:legR .46s ease-in-out infinite}
+#milo.walking .foot.l{animation:footL .46s ease-in-out infinite}
+#milo.walking .foot.r{animation:footR .46s ease-in-out infinite}
+#milo.walking .arm.l{animation:armL .46s ease-in-out infinite}
+#milo.walking .arm.r{animation:armR .46s ease-in-out infinite}
+#milo.walking .leaf{animation:leafbob .46s ease-in-out infinite}
+@keyframes bodybob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-6px) rotate(2deg)}}
+@keyframes legL{0%,100%{transform:rotate(28deg)}50%{transform:rotate(-28deg) translateY(2px)}}
+@keyframes legR{0%,100%{transform:rotate(-28deg) translateY(2px)}50%{transform:rotate(28deg)}}
+@keyframes footL{0%,100%{transform:translate(0,0)}50%{transform:translate(5px,-5px)}}
+@keyframes footR{0%,100%{transform:translate(0,-5px)}50%{transform:translate(-5px,0)}}
+@keyframes armL{0%,100%{transform:rotate(-20deg)}50%{transform:rotate(28deg)}}
+@keyframes armR{0%,100%{transform:rotate(28deg)}50%{transform:rotate(-20deg)}}
+@keyframes leafbob{0%,100%{transform:rotate(25deg)}50%{transform:rotate(42deg)}}
+#milo.sleeping{animation:none;transform:rotate(78deg) translate(20px,18px)}
+#milo.sleeping #body{transform:scaleX(1.18) scaleY(.82)}
+#milo.sleeping .leg,#milo.sleeping .arm,#milo.sleeping .foot{animation:none;transform:rotate(0)}
+#milo.sleeping .eye{top:37px;width:11px;height:3px;background:transparent;border-bottom:2px solid #302b2a;border-radius:0 0 8px 8px}
+#milo.sleeping .eye:after,#milo.sleeping .smile{display:none}
+#zzz{position:absolute;left:155px;top:35px;color:#547c67;font:bold 18px Arial,sans-serif;opacity:0;pointer-events:none}
+#milo.sleeping~#zzz{animation:floatzzz 1.7s ease-in-out infinite;opacity:1}
+@keyframes floatzzz{0%{opacity:0;transform:translate(0,8px) scale(.8)}35%,75%{opacity:1}100%{opacity:0;transform:translate(10px,-18px) scale(1.1)}}
+</style></head><body><div id="stage"><div id="milo" class="idle">
+<div id="stem"></div><div class="leaf"></div><div class="leaf b"></div><div id="body"><div class="eye"></div><div class="blush"></div><div class="smile"></div></div>
+<div class="limb leg l"></div><div class="limb leg r"></div><div class="limb foot l"></div><div class="limb foot r"></div><div class="limb arm l"></div><div class="limb arm r"></div><div id="shadow"></div></div><div id="zzz">Z z z</div></div>
+<script>
+(function(){var m=document.getElementById('milo');function pose(p){m.className=p==='walking'?'walking':p==='sleeping'?'sleeping':'idle';}
+function receive(e){var d=e&&e.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(_){return}}if(d&&d.type==='pose')pose(d.pose);}
+window.addEventListener('message',receive);document.addEventListener('message',receive);window.ReactNativeWebView&&window.ReactNativeWebView.postMessage('milo-ready');})();
+</script></body></html>`;
 
 export default function DesklingNativeWidget() {
   const webView = useRef(null);
-  const [character, setCharacter] = useState('milo');
   const [sleeping, setSleeping] = useState(false);
   const [bubbleText, setBubbleText] = useState('');
   const initialWidth = Dimensions.get('window').width;
-  const trackWidth = useRef(initialWidth);
   const maxX = useRef(Math.max(0, initialWidth - 260));
   const currentX = useRef(maxX.current);
   const direction = useRef(-1);
   const breaks = useRef(0);
   const position = useRef(new Animated.Value(maxX.current)).current;
-  const gait = useRef(new Animated.Value(0)).current;
-  const gaitLoop = useRef(null);
-  const bubbleTimer = useRef(null);
-  const randomMessages = ['Hey. Still working?', 'Remember to stretch a little!', 'A sip of water, maybe?', 'You’re doing great. Keep going!', 'Take a tiny screen break when you can.', 'Just checking in. How’s it going?', 'Don’t forget to relax your shoulders!'];
-  const showRandomMessage = () => {
-    const message = randomMessages[Math.floor(Math.random() * randomMessages.length)];
-    setBubbleText(message);
-    if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
-    bubbleTimer.current = setTimeout(() => setBubbleText(''), 5200);
-  };
-  const startGait = () => {
-    if (gaitLoop.current) gaitLoop.current.stop();
-    gait.setValue(0);
-    gaitLoop.current = Animated.loop(Animated.sequence([
-      Animated.timing(gait, { toValue: 1, duration: 230, useNativeDriver: true }),
-      Animated.timing(gait, { toValue: -1, duration: 230, useNativeDriver: true }),
-    ]));
-    gaitLoop.current.start();
-  };
-  const stopGait = () => { gaitLoop.current?.stop(); gait.setValue(0); };
   const animation = useRef(null);
   const timer = useRef(null);
+  const bubbleTimer = useRef(null);
   const lastActivity = useRef(Date.now());
   const idleEnabled = useRef(true);
   const dragStartX = useRef(currentX.current);
+  const pose = (value) => webView.current?.postMessage(JSON.stringify({ type: 'pose', pose: value }));
+  const say = (message, duration = 5200) => {
+    setBubbleText(message);
+    if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
+    bubbleTimer.current = setTimeout(() => setBubbleText(''), duration);
+  };
+  const randomMessages = ['Hey. Still working?', 'Remember to stretch a little!', 'A sip of water, maybe?', 'You’re doing great. Keep going!', 'Take a tiny screen break when you can.', 'Just checking in. How’s it going?', 'Don’t forget to relax your shoulders!'];
+  const startWalk = () => { setSleeping(false); pose('walking'); };
+  const stopWalk = () => pose('idle');
   const dragResponder = useRef(PanResponder.create({
     onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
-    onPanResponderGrant: () => {
-      lastActivity.current = Date.now();
-      animation.current?.stop();
-      stopGait();
-      if (timer.current) clearTimeout(timer.current);
-      dragStartX.current = currentX.current;
-    },
-    onPanResponderMove: (_event, gesture) => {
-      const next = Math.max(0, Math.min(maxX.current, dragStartX.current + gesture.dx));
-      currentX.current = next;
-      position.setValue(next);
-    },
-    onPanResponderRelease: () => {
-      direction.current = currentX.current < maxX.current / 2 ? 1 : -1;
-      DeviceEventEmitter.emit('ecoguardian-deskling-activity');
-    },
+    onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 4 || Math.abs(g.dy) > 4,
+    onPanResponderGrant: () => { lastActivity.current = Date.now(); animation.current?.stop(); stopWalk(); if (timer.current) clearTimeout(timer.current); dragStartX.current = currentX.current; },
+    onPanResponderMove: (_e, g) => { const x = Math.max(0, Math.min(maxX.current, dragStartX.current + g.dx)); currentX.current = x; position.setValue(x); },
+    onPanResponderRelease: () => { direction.current = currentX.current < maxX.current / 2 ? 1 : -1; DeviceEventEmitter.emit('ecoguardian-deskling-activity'); },
     onPanResponderTerminate: () => DeviceEventEmitter.emit('ecoguardian-deskling-activity'),
   })).current;
-  const html = WIDGET_HTML.replace('data-character="milo"', 'data-character="' + character + '"');
-  const source = useMemo(() => ({ html, baseUrl: 'https://ecoguardiann.vercel.app' }), [html]);
 
   useEffect(() => {
-    const positionListener = position.addListener(({ value }) => { currentX.current = value; });
-    const walk = () => {
+    const listener = position.addListener(({ value }) => { currentX.current = value; });
+    const nap = () => {
+      stopWalk(); setSleeping(true); pose('sleeping'); say('Milo is taking a little nap. Z z z…', 8000);
+      timer.current = setTimeout(() => { setSleeping(false); pose('idle'); direction.current *= -1; lastActivity.current = Date.now() - 30000; stroll(); }, 8000);
+    };
+    const stroll = () => {
       if (!idleEnabled.current) return;
-      showRandomMessage();
       if (timer.current) clearTimeout(timer.current);
-      if (Date.now() - lastActivity.current < 30000) {
-        timer.current = setTimeout(walk, 30000 - (Date.now() - lastActivity.current));
-        return;
-      }
+      const idleFor = Date.now() - lastActivity.current;
+      if (idleFor < 30000) { timer.current = setTimeout(stroll, 30000 - idleFor); return; }
       const target = direction.current > 0 ? maxX.current : 0;
       const distance = Math.abs(target - currentX.current);
       if (distance < 10) {
         breaks.current += 1;
-        setBubbleText(breaks.current % 2 ? 'Time for a stretch and a deep breath.' : 'A little water break might feel good.');
-        if (breaks.current >= 2) {
-          breaks.current = 0;
-          setSleeping(true);
-          stopGait();
-          setBubbleText('Milo is taking a little nap.');
-          timer.current = setTimeout(() => { setSleeping(false); direction.current *= -1; lastActivity.current = Date.now() - 30000; walk(); }, 8000);
-        } else {
-          direction.current *= -1;
-          timer.current = setTimeout(walk, 4000);
-        }
+        say(breaks.current % 2 ? 'Time for a stretch and a deep breath.' : 'A little water break might feel good.');
+        if (breaks.current >= 2) { breaks.current = 0; nap(); }
+        else { direction.current *= -1; timer.current = setTimeout(stroll, 4000); }
         return;
       }
-      const duration = Math.max(3500, Math.min(12000, distance * 12));
-      startGait();
-      animation.current = Animated.timing(position, { toValue: target, duration, useNativeDriver: false });
+      say(randomMessages[Math.floor(Math.random() * randomMessages.length)]);
+      startWalk();
+      animation.current = Animated.timing(position, { toValue: target, duration: Math.max(3500, Math.min(12000, distance * 12)), useNativeDriver: false });
       animation.current.start(({ finished }) => {
         if (!finished) return;
-        stopGait();
-        currentX.current = target;
-        direction.current *= -1;
-        breaks.current += 1;
-        setBubbleText(breaks.current % 2 ? 'Time for a stretch and a deep breath.' : 'A little water break might feel good.');
-        if (breaks.current >= 2) {
-          breaks.current = 0;
-          setSleeping(true);
-          stopGait();
-          setBubbleText('Milo is taking a little nap.');
-          timer.current = setTimeout(() => { setSleeping(false); lastActivity.current = Date.now() - 30000; walk(); }, 8000);
-        } else timer.current = setTimeout(walk, 4000);
+        currentX.current = target; stopWalk(); direction.current *= -1; breaks.current += 1;
+        say(breaks.current % 2 ? 'Time for a stretch and a deep breath.' : 'A little water break might feel good.');
+        if (breaks.current >= 2) { breaks.current = 0; nap(); }
+        else timer.current = setTimeout(stroll, 4000);
       });
     };
-    timer.current = setTimeout(walk, 30000);
+    timer.current = setTimeout(stroll, 30000);
     const activity = DeviceEventEmitter.addListener('ecoguardian-deskling-activity', () => {
-      lastActivity.current = Date.now();
-      animation.current?.stop();
+      lastActivity.current = Date.now(); animation.current?.stop(); stopWalk(); setSleeping(false); pose('idle');
       if (timer.current) clearTimeout(timer.current);
-      setSleeping(false);
-      if (idleEnabled.current) timer.current = setTimeout(walk, 30000);
+      if (idleEnabled.current) timer.current = setTimeout(stroll, 30000);
     });
     const idle = DeviceEventEmitter.addListener('ecoguardian-deskling-idle', (enabled) => {
-      idleEnabled.current = !!enabled;
+      idleEnabled.current = !!enabled; animation.current?.stop(); stopWalk(); setSleeping(false); pose('idle');
       if (timer.current) clearTimeout(timer.current);
-      animation.current?.stop();
-      setSleeping(false);
-      if (idleEnabled.current) timer.current = setTimeout(walk, 30000);
+      if (idleEnabled.current) timer.current = setTimeout(stroll, 30000);
     });
-    const sizeChange = Dimensions.addEventListener('change', ({ window }) => {
-      trackWidth.current = window.width;
+    const resize = Dimensions.addEventListener('change', ({ window }) => {
       maxX.current = Math.max(0, window.width - 260);
-      const next = Math.max(0, Math.min(maxX.current, currentX.current));
-      currentX.current = next;
-      position.setValue(next);
+      const x = Math.max(0, Math.min(maxX.current, currentX.current)); currentX.current = x; position.setValue(x);
     });
-    const reaction = DeviceEventEmitter.addListener('ecoguardian-deskling-react', (trigger) => {
-      webView.current?.postMessage(JSON.stringify({ type: 'react', trigger: String(trigger) }));
+    const character = DeviceEventEmitter.addListener('ecoguardian-deskling-character', () => {});
+    const react = DeviceEventEmitter.addListener('ecoguardian-deskling-react', (trigger) => {
+      const messages = { greet: 'Hello! Ready to help wildlife?', cart: 'Your wildlife report is ready.', deal: 'Thanks for offering to help!', stock: 'There is a new rescue update.', delivery: 'Local rescue help is ready.' };
+      say(messages[String(trigger)] || 'I’m here with you.');
     });
-    const hide = DeviceEventEmitter.addListener('ecoguardian-deskling-hide', () => {
-      webView.current?.postMessage(JSON.stringify({ type: 'hide' }));
-    });
-    const show = DeviceEventEmitter.addListener('ecoguardian-deskling-show', () => {
-      webView.current?.postMessage(JSON.stringify({ type: 'show' }));
-    });
-    const characterChange = DeviceEventEmitter.addListener('ecoguardian-deskling-character', (value) => {
-      const next = String(value || '').trim().toLowerCase();
-      if (/^[a-z0-9_-]{1,40}$/.test(next)) setCharacter(next);
-    });
+    const hide = DeviceEventEmitter.addListener('ecoguardian-deskling-hide', () => { if (timer.current) clearTimeout(timer.current); animation.current?.stop(); stopWalk(); });
+    const show = DeviceEventEmitter.addListener('ecoguardian-deskling-show', () => { lastActivity.current = Date.now() - 30000; stroll(); });
     setNativeDesklingReady(true);
     return () => {
-      reaction.remove();
-      hide.remove();
-      show.remove();
-      characterChange.remove();
-      activity.remove();
-      idle.remove();
-      sizeChange.remove();
-      position.removeListener(positionListener);
-      if (timer.current) clearTimeout(timer.current);
-      if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
-      animation.current?.stop();
-      stopGait();
-      setNativeDesklingReady(false);
+      activity.remove(); idle.remove(); resize.remove(); character.remove(); react.remove(); hide.remove(); show.remove();
+      position.removeListener(listener); if (timer.current) clearTimeout(timer.current); if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
+      animation.current?.stop(); setNativeDesklingReady(false);
     };
   }, []);
 
@@ -258,39 +156,16 @@ export default function DesklingNativeWidget() {
     <Animated.View pointerEvents="box-none" style={[styles.overlay, { transform: [{ translateX: position }] }]}>
       {bubbleText ? <View pointerEvents="none" style={styles.speechBubble}><Text style={styles.speechText}>{bubbleText}</Text></View> : null}
       <View {...dragResponder.panHandlers} style={styles.dragHandle}><Text style={styles.dragHandleText}>⠿</Text></View>
-      {sleeping ? <View pointerEvents="none" style={styles.sleepBadge}><Text style={styles.sleepText}>Z z z</Text></View> : null}
-      <Animated.View style={{ flex: 1, transform: [{ translateY: gait.interpolate({ inputRange: [-1, 0, 1], outputRange: [1, -2, 1] }) }, { rotateZ: gait.interpolate({ inputRange: [-1, 0, 1], outputRange: ['1deg', '0deg', '-1deg'] }) }] }}>
-      <WebView
-        ref={webView}
-        source={source}
-        originWhitelist={['*']}
-        javaScriptEnabled
-        domStorageEnabled
-        scrollEnabled={false}
-        bounces={false}
-        backgroundColor="transparent"
-        style={styles.webView}
-        onMessage={(event) => {
-          if (event.nativeEvent.data === 'deskling-ready') {
-            webView.current?.injectJavaScript('window.ReactNativeWebView && true;');
-          }
-        }}
-        setSupportMultipleWindows={false}
-        allowsInlineMediaPlayback
-        mediaPlaybackRequiresUserAction
-      />
-      </Animated.View>
+      <WebView ref={webView} source={useMemo(() => ({ html: WIDGET_HTML }), [])} originWhitelist={['*']} javaScriptEnabled scrollEnabled={false} bounces={false} backgroundColor="transparent" style={styles.webView} onMessage={(event) => { if (event.nativeEvent.data === 'milo-ready') pose(sleeping ? 'sleeping' : 'idle'); }} />
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { position: 'absolute', left: 0, bottom: 64, width: 260, height: 180, zIndex: 10000, backgroundColor: 'transparent' },
-  speechBubble: { position: 'absolute', top: -38, left: 38, maxWidth: 205, zIndex: 10005, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.97)', borderWidth: 1, borderColor: '#DCE3DA', shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
+  overlay: { position: 'absolute', left: 0, bottom: 64, width: 260, height: 190, zIndex: 10000, backgroundColor: 'transparent' },
+  speechBubble: { position: 'absolute', top: -35, left: 35, maxWidth: 210, zIndex: 10005, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 13, backgroundColor: 'rgba(255,255,255,.97)', borderWidth: 1, borderColor: '#DCE3DA', elevation: 4 },
   speechText: { color: '#183D2D', fontSize: 12, fontWeight: '600' },
-  dragHandle: { position: 'absolute', top: 2, left: 2, zIndex: 10002, width: 32, height: 22, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.9)', borderWidth: 1, borderColor: '#DCE3DA' },
+  dragHandle: { position: 'absolute', top: 2, left: 2, zIndex: 10002, width: 30, height: 22, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: 'rgba(255,255,255,.9)', borderWidth: 1, borderColor: '#DCE3DA' },
   dragHandleText: { color: '#183D2D', fontSize: 14, fontWeight: '900' },
-  sleepBadge: { position: 'absolute', top: 4, right: 10, zIndex: 10001, backgroundColor: 'rgba(255,255,255,0.88)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
-  sleepText: { color: '#183D2D', fontSize: 11, fontWeight: '800' },
   webView: { flex: 1, backgroundColor: 'transparent' },
 });
