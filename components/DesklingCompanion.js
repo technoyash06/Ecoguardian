@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { hideDeskling, reactDeskling, setDesklingCharacter, setDesklingIdleEnabled, showDeskling } from '../lib/deskling';
+import { hideDeskling, reactDeskling, setDesklingCharacter, setDesklingIdleEnabled, setDesklingSleeping, showDeskling } from '../lib/deskling';
 
 const KEY = 'ecoguardian-deskling-suite-v1';
 const DEFAULTS = {
@@ -106,6 +106,7 @@ export default function DesklingCompanion({ supabase }) {
   const [data, setData] = useState(DEFAULTS);
   const [loaded, setLoaded] = useState(false);
   const [page, setPage] = useState('Companion');
+  const [desklingSleeping, setDesklingSleepingState] = useState(false);
   const [taskTitle, setTaskTitle] = useState('');
   const [taskTime, setTaskTime] = useState('');
   const [taskDuration, setTaskDuration] = useState('30');
@@ -470,6 +471,7 @@ export default function DesklingCompanion({ supabase }) {
           <Text style={styles.heading}>Deskling’s routine</Text>
           <Text style={styles.muted}>The Deskling character strolls along the app’s bottom edge while you’re idle, pauses for a gentle reminder, and naps briefly after two breaks. Drag the handle to move Deskling along the bottom.</Text>
           <Toggle label="Stroll while EcoGuardian is idle" value={data.idleStrolls} onValueChange={(value) => { save({ idleStrolls: value }); setDesklingIdleEnabled(value); }} />
+          <Toggle label="Tuck Deskling in for a nap" value={desklingSleeping} onValueChange={(value) => { setDesklingSleepingState(value); setDesklingSleeping(value); }} />
           <Text style={styles.body}>Pause between strolls; nap after {data.napAfterBreaks} breaks.</Text>
           <View style={styles.characterRow}>
             {characters.map((name) => <Pressable key={name} onPress={() => { save({ character: name }); setDesklingCharacter(name.toLowerCase()); }} style={[styles.character, data.character === name && styles.selectedCharacter]}><Text style={styles.characterText}>{name}</Text></Pressable>)}
