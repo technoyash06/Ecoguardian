@@ -259,6 +259,7 @@ export default function DesklingNativeWidget() {
       {bubbleText ? <View pointerEvents="none" style={styles.speechBubble}><Text style={styles.speechText}>{bubbleText}</Text></View> : null}
       <View {...dragResponder.panHandlers} style={styles.dragHandle}><Text style={styles.dragHandleText}>⠿</Text></View>
       {sleeping ? <View pointerEvents="none" style={styles.sleepBadge}><Text style={styles.sleepText}>Z z z</Text></View> : null}
+      <Animated.View style={{ flex: 1, transform: [{ translateY: gait.interpolate({ inputRange: [-1, 0, 1], outputRange: [1, -2, 1] }) }, { rotateZ: gait.interpolate({ inputRange: [-1, 0, 1], outputRange: ['1deg', '0deg', '-1deg'] }) }] }}>
       <WebView
         ref={webView}
         source={source}
@@ -278,6 +279,7 @@ export default function DesklingNativeWidget() {
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction
       />
+      </Animated.View>
     </Animated.View>
   );
 }
