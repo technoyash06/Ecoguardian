@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, DeviceEventEmitter, Dimensions, PanResponder, StyleSheet, Text, View } from 'react-native';
-import * as Speech from 'expo-speech';
 import { WebView } from 'react-native-webview';
 import { setNativeDesklingReady } from '../lib/deskling';
 
@@ -85,11 +84,6 @@ const WIDGET_HTML = `<!doctype html>
     data-accent="#f28c28"
     data-size="sm"
     data-position="bottom-right"
-    data-say-greet="Welcome to EcoGuardian. Let's help wildlife."
-    data-say-cart="Your wildlife report was submitted. Thank you for taking action!"
-    data-say-deal="Thanks for offering to help. Please check the report and follow its directions."
-    data-say-stock="The rescue report has a new update. Open Rescue to see its latest status."
-    data-say-delivery="Trusted local help is ready. Find rescue groups, vets, and wildlife responders in your city."
     async></script>
   <script>
     document.getElementById('restore-milo').addEventListener('click', function () {
@@ -104,6 +98,7 @@ export default function DesklingNativeWidget() {
   const webView = useRef(null);
   const [character, setCharacter] = useState('milo');
   const [sleeping, setSleeping] = useState(false);
+  const [bubbleText, setBubbleText] = useState('');
   const initialWidth = Dimensions.get('window').width;
   const trackWidth = useRef(initialWidth);
   const maxX = useRef(Math.max(0, initialWidth - 260));
@@ -111,6 +106,26 @@ export default function DesklingNativeWidget() {
   const direction = useRef(-1);
   const breaks = useRef(0);
   const position = useRef(new Animated.Value(maxX.current)).current;
+  const gait = useRef(new Animated.Value(0)).current;
+  const gaitLoop = useRef(null);
+  const bubbleTimer = useRef(null);
+  const randomMessages = ['Hey. Still working?', 'Remember to stretch a little!', 'A sip of water, maybe?', 'You’re doing great. Keep going!', 'Take a tiny screen break when you can.', 'Just checking in. How’s it going?', 'Don’t forget to relax your shoulders!'];
+  const showRandomMessage = () => {
+    const message = randomMessages[Math.floor(Math.random() * randomMessages.length)];
+    setBubbleText(message);
+    if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
+    bubbleTimer.current = setTimeout(() => setBubbleText(''), 5200);
+  };
+  const startGait = () => {
+    if (gaitLoop.current) gaitLoop.current.stop();
+    gait.setValue(0);
+    gaitLoop.current = Animated.loop(Animated.sequence([
+      Animated.timing(gait, { toValue: 1, duration: 230, useNativeDriver: true }),
+      Animated.timing(gait, { toValue: -1, duration: 230, useNativeDriver: true }),
+    ]));
+    gaitLoop.current.start();
+  };
+  const stopGait = () => { gaitLoop.current?.stop(); gait.setValue(0); };
   const animation = useRef(null);
   const timer = useRef(null);
   const lastActivity = useRef(Date.now());
@@ -122,6 +137,7 @@ export default function DesklingNativeWidget() {
     onPanResponderGrant: () => {
       lastActivity.current = Date.now();
       animation.current?.stop();
+      stopGait();
       if (timer.current) clearTimeout(timer.current);
       dragStartX.current = currentX.current;
     },
@@ -143,6 +159,7 @@ export default function DesklingNativeWidget() {
     const positionListener = position.addListener(({ value }) => { currentX.current = value; });
     const walk = () => {
       if (!idleEnabled.current) return;
+      showRandomMessage();
       if (timer.current) clearTimeout(timer.current);
       if (Date.now() - lastActivity.current < 30000) {
         timer.current = setTimeout(walk, 30000 - (Date.now() - lastActivity.current));
@@ -152,11 +169,12 @@ export default function DesklingNativeWidget() {
       const distance = Math.abs(target - currentX.current);
       if (distance < 10) {
         breaks.current += 1;
-        Speech.speak(breaks.current % 2 ? 'Taking a little pause. Remember to stretch and take a breath.' : 'A gentle water break can help.', { rate: 0.95 });
+        setBubbleText(breaks.current % 2 ? 'Time for a stretch and a deep breath.' : 'A little water break might feel good.');
         if (breaks.current >= 2) {
           breaks.current = 0;
           setSleeping(true);
-          Speech.speak('Milo is taking a short nap.', { rate: 0.95 });
+          stopGait();
+          setBubbleText('Milo is taking a little nap.');
           timer.current = setTimeout(() => { setSleeping(false); direction.current *= -1; lastActivity.current = Date.now() - 30000; walk(); }, 8000);
         } else {
           direction.current *= -1;
@@ -165,17 +183,20 @@ export default function DesklingNativeWidget() {
         return;
       }
       const duration = Math.max(3500, Math.min(12000, distance * 12));
+      startGait();
       animation.current = Animated.timing(position, { toValue: target, duration, useNativeDriver: false });
       animation.current.start(({ finished }) => {
         if (!finished) return;
+        stopGait();
         currentX.current = target;
         direction.current *= -1;
         breaks.current += 1;
-        Speech.speak(breaks.current % 2 ? 'Taking a little pause. Remember to stretch and take a breath.' : 'A gentle water break can help.', { rate: 0.95 });
+        setBubbleText(breaks.current % 2 ? 'Time for a stretch and a deep breath.' : 'A little water break might feel good.');
         if (breaks.current >= 2) {
           breaks.current = 0;
           setSleeping(true);
-          Speech.speak('Milo is taking a short nap.', { rate: 0.95 });
+          stopGait();
+          setBubbleText('Milo is taking a little nap.');
           timer.current = setTimeout(() => { setSleeping(false); lastActivity.current = Date.now() - 30000; walk(); }, 8000);
         } else timer.current = setTimeout(walk, 4000);
       });
@@ -226,13 +247,16 @@ export default function DesklingNativeWidget() {
       sizeChange.remove();
       position.removeListener(positionListener);
       if (timer.current) clearTimeout(timer.current);
+      if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
       animation.current?.stop();
+      stopGait();
       setNativeDesklingReady(false);
     };
   }, []);
 
   return (
     <Animated.View pointerEvents="box-none" style={[styles.overlay, { transform: [{ translateX: position }] }]}>
+      {bubbleText ? <View pointerEvents="none" style={styles.speechBubble}><Text style={styles.speechText}>{bubbleText}</Text></View> : null}
       <View {...dragResponder.panHandlers} style={styles.dragHandle}><Text style={styles.dragHandleText}>⠿</Text></View>
       {sleeping ? <View pointerEvents="none" style={styles.sleepBadge}><Text style={styles.sleepText}>Z z z</Text></View> : null}
       <WebView
@@ -260,6 +284,8 @@ export default function DesklingNativeWidget() {
 
 const styles = StyleSheet.create({
   overlay: { position: 'absolute', left: 0, bottom: 64, width: 260, height: 180, zIndex: 10000, backgroundColor: 'transparent' },
+  speechBubble: { position: 'absolute', top: -38, left: 38, maxWidth: 205, zIndex: 10005, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.97)', borderWidth: 1, borderColor: '#DCE3DA', shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
+  speechText: { color: '#183D2D', fontSize: 12, fontWeight: '600' },
   dragHandle: { position: 'absolute', top: 2, left: 2, zIndex: 10002, width: 32, height: 22, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.9)', borderWidth: 1, borderColor: '#DCE3DA' },
   dragHandleText: { color: '#183D2D', fontSize: 14, fontWeight: '900' },
   sleepBadge: { position: 'absolute', top: 4, right: 10, zIndex: 10001, backgroundColor: 'rgba(255,255,255,0.88)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
