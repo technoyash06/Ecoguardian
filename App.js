@@ -47,7 +47,6 @@ const photo = (id, width = 700) => `https://images.unsplash.com/${id}?auto=forma
 const AVATAR = photo('photo-1534528741775-53994a69daeb', 140);
 const STORAGE_KEY = 'ecoguardian-device-data-v2';
 const GUIDE_SEEN_KEY = 'ecoguardian-app-guide-seen-v1';
-const AI_CHAT_AVAILABLE = Platform.OS === 'ios' || Platform.OS === 'macos' || (Platform.OS === 'web' && typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test((navigator.platform || '') + ' ' + (navigator.userAgent || '')));
 const REPORT_STATUSES = ['New report', 'Help on the way', 'Animal safe', 'Resolved'];
 const normalizeReportStatus = (status) => {
   if (REPORT_STATUSES.includes(status)) return status;
@@ -69,7 +68,7 @@ const GUIDE_STEPS = [
   { tab: 'Impact', impactTab: 'Friends', eyebrow: 'YOUR RESCUE STORY', title: 'See friends, badges, and your profile', body: 'Impact has Friends, Rankings, and About. About includes your profile, avatar, city, age and badges. Use Safety in a conversation to block or report an account.', action: 'Impact' },
   { tab: 'Companion', eyebrow: 'YOUR DESKLING', title: 'Set up Milo and your day', body: 'Choose Milo’s reminder preferences, plan tasks, prepare meeting notes, and review local memories.', action: 'Milo’s companion center' },
   { tab: 'Chatbot', eyebrow: 'ASK ECOGUARDIAN', title: 'Get help finding your way around', body: 'AI Chat opens the EcoGuardian chatbot. For an urgent animal emergency, contact a verified local responder instead of relying on chatbot advice.', action: 'AI Chat' },
-].filter((step) => AI_CHAT_AVAILABLE || step.tab !== 'Chatbot');
+];
 const mergeReports = (current, incoming) => {
   const byId = new Map();
   [...current, ...incoming].filter((item) => item && item.source !== 'sample').forEach((item) => {
@@ -996,7 +995,6 @@ export default function App() {
     if (tab === 'Community') return renderCommunity();
     if (tab === 'Impact') return renderImpact();
     if (tab === 'Companion') return null;
-    if (tab === 'Chatbot' && !AI_CHAT_AVAILABLE) return renderHome();
     if (tab === 'Chatbot') return <>
       <PageIntro eyebrow="ECOGUARDIAN AI ASSISTANT" title="AI Chatbot" text="Ask the EcoGuardian assistant a question about the app, animal care, or finding rescue help." />
       <View style={styles.panel}>
@@ -1031,7 +1029,7 @@ export default function App() {
       <View style={styles.bottomNav}>
         {[
           ['Home', '⌂'], ['Rescue', '⌖'], ['Discover', '✿'], ['Community', '♧'], ['Impact', '↗'], ['Wildlife', '🦉'], ['Companion', '🌱'], ['Chatbot', '✦'],
-        ].filter(([name]) => name !== 'Chatbot' || AI_CHAT_AVAILABLE).map(([name, icon]) => <Pressable key={name} onPress={() => setTab(name)} style={styles.navItem}><Text style={[styles.navIcon, tab === name && styles.navIconActive]}>{icon}</Text><Text style={[styles.navLabel, tab === name && styles.navLabelActive]}>{name === 'Community' ? 'Together' : name === 'Chatbot' ? 'AI Chat' : name}</Text>{tab === name && <View style={styles.navActiveDot} />}</Pressable>)}
+        ].map(([name, icon]) => <Pressable key={name} onPress={() => setTab(name)} style={styles.navItem}><Text style={[styles.navIcon, tab === name && styles.navIconActive]}>{icon}</Text><Text style={[styles.navLabel, tab === name && styles.navLabelActive]}>{name === 'Community' ? 'Together' : name === 'Chatbot' ? 'AI Chat' : name}</Text>{tab === name && <View style={styles.navActiveDot} />}</Pressable>)}
       </View>
       {Platform.OS !== 'web' ? <DesklingNativeWidget /> : null}
 
