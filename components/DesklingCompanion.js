@@ -13,7 +13,6 @@ import {
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Speech from 'expo-speech';
 import { hideDeskling, reactDeskling, setDesklingCharacter, setDesklingIdleEnabled, showDeskling } from '../lib/deskling';
 
 const KEY = 'ecoguardian-deskling-suite-v1';
@@ -204,7 +203,6 @@ export default function DesklingCompanion({ supabase }) {
           const key = habit.key + ':' + dueAt;
           if (firedAlerts.current.has(key)) continue;
           firedAlerts.current.add(key);
-          Speech.speak(habit.text, { rate: 0.95 });
           promptReminder(habit.text, 'Would you like to mark this done or be reminded in 15 minutes?',
             () => save({ [habit.key]: Date.now() + habit.mins * 60 * 1000 }),
             () => save({ [habit.key]: Date.now() + 15 * 60 * 1000 }),
@@ -421,7 +419,6 @@ export default function DesklingCompanion({ supabase }) {
     }
     setMiloReply(reply);
     setMessageDraft('');
-    Speech.speak(reply, { rate: 0.95 });
   };
 
   const approveActionItems = () => {
@@ -484,7 +481,7 @@ export default function DesklingCompanion({ supabase }) {
         </View>
         <View style={styles.card}>
           <Text style={styles.heading}>Talk to Milo</Text>
-          <Text style={styles.muted}>Type a quick question. Milo can use the tasks saved in this companion center; replies are spoken aloud on this device.</Text>
+          <Text style={styles.muted}>Type a quick question. Milo can use the tasks saved in this companion center; replies appear as text on screen; Milo never speaks aloud.</Text>
           <TextInput value={messageDraft} onChangeText={setMessageDraft} placeholder="What’s next?" placeholderTextColor="#849087" style={styles.input} onSubmitEditing={sendToMilo} />
           <Action onPress={sendToMilo}>Ask Milo</Action>
           {miloReply ? <Text style={styles.reply}>{miloReply}</Text> : null}
