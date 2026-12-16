@@ -1,19 +1,62 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, DeviceEventEmitter, Dimensions, PanResponder, StyleSheet, Text, View } from 'react-native';
 import { setNativeDesklingReady } from '../lib/deskling';
+import { WebView } from 'react-native-webview';
 
-// Locally-rendered Milo: unlike the third-party iframe, every limb and pose is
+// Locally-rendered Deskling: unlike the third-party iframe, every limb and pose is
 // under our control, so walking and sleeping are real character animations.
 const WIDGET_HTML = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
-#nap-blanket{display:none;position:fixed;z-index:2147483646;right:12px;bottom:8px;width:142px;height:66px;border-radius:48% 48% 22% 22%;background:linear-gradient(145deg,#c7e8d1,#83bd98);border:2px solid #5e9c75;box-shadow:0 3px 9px #244d3833;pointer-events:none}
-#nap-blanket:before{content:'';position:absolute;left:12px;top:10px;width:28px;height:28px;border-radius:50%;background:#d9f0df;border:1px solid #82b996}
-#nap-zzz{display:none;position:fixed;z-index:2147483647;right:30px;bottom:82px;color:#397d59;font:bold 22px/1.2 system-ui,sans-serif;animation:float 1.7s ease-in-out infinite;pointer-events:none}
-@keyframes float{0%{opacity:0;transform:translateY(7px) scale(.8)}35%,75%{opacity:1}100%{opacity:0;transform:translate(8px,-17px) scale(1.08)}}
-</style></head><body><div id="nap-blanket"></div><div id="nap-zzz">Z z z</div>
-<script id="ecoguardian-deskling-script" src="https://deskling.app/embed.js" async data-character="milo" data-body="#1f8a4c" data-primary="#1f8a4c" data-accent="#f28c28" data-size="sm" data-position="bottom-right" data-say-greet="Welcome to EcoGuardian. Let's help wildlife."></script>
-<script>(function(){function receive(e){var d=e&&e.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(_){return}}if(!d||d.type!=='pose')return;var sleeping=d.pose==='sleeping';document.getElementById('nap-blanket').style.display=sleeping?'block':'none';document.getElementById('nap-zzz').style.display=sleeping?'block':'none';}window.addEventListener('message',receive);document.addEventListener('message',receive);window.ReactNativeWebView&&window.ReactNativeWebView.postMessage('milo-ready');})();</script></body></html>`;
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
+#stage{position:relative;width:250px;height:180px;margin:auto}
+#deskling{position:absolute;left:65px;bottom:10px;width:120px;height:155px;transform-origin:50% 88%}
+#shadow{position:absolute;left:25px;bottom:2px;width:70px;height:10px;border-radius:50%;background:rgba(37,74,48,.18)}
+#stem{position:absolute;left:59px;bottom:119px;width:3px;height:15px;border-radius:3px;background:#668f66;transform:rotate(-7deg)}
+.leaf{position:absolute;left:51px;bottom:130px;width:17px;height:9px;border-radius:100% 0 100% 0;background:#78b58a;transform:rotate(25deg)}
+.leaf.b{left:65px;bottom:132px;width:13px;height:8px;background:#5f9e78;transform:rotate(65deg) scaleX(-1)}
+#body{position:absolute;left:24px;bottom:23px;width:72px;height:91px;border-radius:48% 52% 45% 45%;background:linear-gradient(145deg,#55a875,#287b4b 78%);box-shadow:inset -7px -5px 0 rgba(139,68,31,.09),inset 5px 4px 0 rgba(255,207,143,.2);transform-origin:50% 85%}
+.eye{position:absolute;left:39px;top:32px;width:8px;height:13px;border-radius:60%;background:#302b2a}
+.eye:after{content:'';position:absolute;right:1px;top:2px;width:2px;height:3px;border-radius:50%;background:#fff}
+.blush{position:absolute;left:32px;top:49px;width:11px;height:6px;border-radius:50%;background:#f39a83}
+.smile{position:absolute;left:42px;top:51px;width:8px;height:5px;border-bottom:2px solid #7d422e;border-radius:0 0 9px 9px}
+.limb{position:absolute;z-index:0;width:12px;height:22px;border-radius:7px;background:#398957;transform-origin:50% 0}
+.leg.l{left:42px;bottom:14px}.leg.r{left:68px;bottom:14px}
+.foot{position:absolute;bottom:8px;width:18px;height:8px;border-radius:50%;background:#267447}
+.foot.l{left:36px}.foot.r{left:66px}
+.arm{top:71px;width:9px;height:25px;background:#4b9b68}
+.arm.l{left:22px;transform:rotate(18deg)}.arm.r{left:91px;transform:rotate(-18deg)}
+#deskling.walking{animation:bodybob .46s ease-in-out infinite}
+#deskling.walking .leg.l{animation:legL .46s ease-in-out infinite}
+#deskling.walking .leg.r{animation:legR .46s ease-in-out infinite}
+#deskling.walking .foot.l{animation:footL .46s ease-in-out infinite}
+#deskling.walking .foot.r{animation:footR .46s ease-in-out infinite}
+#deskling.walking .arm.l{animation:armL .46s ease-in-out infinite}
+#deskling.walking .arm.r{animation:armR .46s ease-in-out infinite}
+#deskling.walking .leaf{animation:leafbob .46s ease-in-out infinite}
+@keyframes bodybob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-6px) rotate(2deg)}}
+@keyframes legL{0%,100%{transform:rotate(28deg)}50%{transform:rotate(-28deg) translateY(2px)}}
+@keyframes legR{0%,100%{transform:rotate(-28deg) translateY(2px)}50%{transform:rotate(28deg)}}
+@keyframes footL{0%,100%{transform:translate(0,0)}50%{transform:translate(5px,-5px)}}
+@keyframes footR{0%,100%{transform:translate(0,-5px)}50%{transform:translate(-5px,0)}}
+@keyframes armL{0%,100%{transform:rotate(-20deg)}50%{transform:rotate(28deg)}}
+@keyframes armR{0%,100%{transform:rotate(28deg)}50%{transform:rotate(-20deg)}}
+@keyframes leafbob{0%,100%{transform:rotate(25deg)}50%{transform:rotate(42deg)}}
+#deskling.sleeping{animation:none;transform:rotate(78deg) translate(20px,18px)}
+#deskling.sleeping #body{transform:scaleX(1.18) scaleY(.82)}
+#deskling.sleeping .leg,#deskling.sleeping .arm,#deskling.sleeping .foot{animation:none;transform:rotate(0)}
+#deskling.sleeping .eye{top:37px;width:11px;height:3px;background:transparent;border-bottom:2px solid #302b2a;border-radius:0 0 8px 8px}
+#deskling.sleeping .eye:after,#deskling.sleeping .smile{display:none}
+#zzz{position:absolute;left:155px;top:35px;color:#547c67;font:bold 18px Arial,sans-serif;opacity:0;pointer-events:none}
+#deskling.sleeping~#zzz{animation:floatzzz 1.7s ease-in-out infinite;opacity:1}
+@keyframes floatzzz{0%{opacity:0;transform:translate(0,8px) scale(.8)}35%,75%{opacity:1}100%{opacity:0;transform:translate(10px,-18px) scale(1.1)}}
+</style></head><body><div id="stage"><div id="deskling" class="idle">
+<div id="stem"></div><div class="leaf"></div><div class="leaf b"></div><div id="body"><div class="eye"></div><div class="blush"></div><div class="smile"></div></div>
+<div class="limb leg l"></div><div class="limb leg r"></div><div class="limb foot l"></div><div class="limb foot r"></div><div class="limb arm l"></div><div class="limb arm r"></div><div id="shadow"></div></div><div id="zzz">Z z z</div></div>
+<script>
+(function(){var m=document.getElementById('deskling');function pose(p){m.className=p==='walking'?'walking':p==='sleeping'?'sleeping':'idle';}
+function receive(e){var d=e&&e.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(_){return}}if(d&&d.type==='pose')pose(d.pose);}
+window.addEventListener('message',receive);document.addEventListener('message',receive);window.ReactNativeWebView&&window.ReactNativeWebView.postMessage('deskling-ready');})();
+</script></body></html>`;
 
 export default function DesklingNativeWidget() {
   const webView = useRef(null);
@@ -116,7 +159,7 @@ export default function DesklingNativeWidget() {
     <Animated.View pointerEvents="box-none" style={[styles.overlay, { transform: [{ translateX: position }] }]}>
       {bubbleText ? <View pointerEvents="none" style={styles.speechBubble}><Text style={styles.speechText}>{bubbleText}</Text></View> : null}
       <View {...dragResponder.panHandlers} style={styles.dragHandle}><Text style={styles.dragHandleText}>⠿</Text></View>
-      <WebView ref={webView} source={source} originWhitelist={['*']} javaScriptEnabled scrollEnabled={false} bounces={false} backgroundColor="transparent" style={styles.webView} onMessage={(event) => { if (event.nativeEvent.data === 'milo-ready') pose(sleeping ? 'sleeping' : 'idle'); }} />
+      <WebView ref={webView} source={source} originWhitelist={['*']} javaScriptEnabled scrollEnabled={false} bounces={false} backgroundColor="transparent" style={styles.webView} onMessage={(event) => { if (event.nativeEvent.data === 'deskling-ready') pose(sleeping ? 'sleeping' : 'idle'); }} />
     </Animated.View>
   );
 }
