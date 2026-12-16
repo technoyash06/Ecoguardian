@@ -2,7 +2,7 @@
   "expo": {
     "name": "EcoGuardian",
     "slug": "kindred-animal-rescue",
-    "version": "1.8.30",
+    "version": "1.9.2",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "scheme": "kindred",
@@ -62,5 +62,5 @@
     },
     "owner": "techgoats-team"
   },
-  "version": "1.9.1"
+  "version": "1.9.2"
 }

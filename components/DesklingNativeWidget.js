@@ -1,90 +1,23 @@
-import React, { useEffect, useRef } from 'react';
-import { Animated, DeviceEventEmitter, Dimensions, PanResponder, StyleSheet, Text, View } from 'react-native';
-import { WebView } from 'react-native-webview';
-import { setNativeDesklingReady } from '../lib/deskling';
-
-// Use the original Deskling embed so its established green character artwork is
-// preserved. The native wrapper only adds a draggable handle; it does not redraw it.
-const WIDGET_HTML = `<!doctype html><html><head>
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<style>
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent!important}
-</style>
-<script>
-(function(){
- var pending=[];
- function react(trigger){
-  if(typeof trigger!=='string')return;
-  if(window.deskling&&typeof window.deskling.react==='function'){
-   try{window.deskling.react(trigger);return;}catch(_){}
-  }
-  pending.push(trigger);
- }
- function receive(event){
-  var value=event&&event.data;if(typeof value!=='string')return;
-  var message;try{message=JSON.parse(value)}catch(_){return}
-  if(message&&message.type==='react'&&message.trigger)react(String(message.trigger));
- }
- window.addEventListener('message',receive);document.addEventListener('message',receive);
- var attempts=0;var timer=window.setInterval(function(){
-  attempts++;
-  if(window.deskling&&typeof window.deskling.react==='function'&&window.ReactNativeWebView){
-   window.clearInterval(timer);window.ReactNativeWebView.postMessage('deskling-ready');
-   pending.splice(0).forEach(react);
-  }else if(attempts>600)window.clearInterval(timer);
- },100);
-})();
-</script>
-<script src="https://deskling.app/embed.js"
- data-character="milo" data-body="#1f8a4c" data-primary="#1f8a4c" data-accent="#f28c28"
- data-size="sm" data-position="bottom-right"
- data-say-greet="Welcome to EcoGuardian. Let's help wildlife."
- data-say-cart="Your wildlife report was submitted. Thank you for taking action!"
- data-say-deal="Thanks for offering to help. Please check the report and follow its directions."
- data-say-stock="The rescue report has a new update. Open Rescue to see its latest status."
- data-say-delivery="Trusted local help is ready. Find rescue groups, vets, and wildlife responders in your city." async></script>
-</head><body></body></html>`;
-
-export default function DesklingNativeWidget() {
- const webView=useRef(null);
- const width=Dimensions.get('window').width;
- const x=useRef(new Animated.Value(0)).current;
- const currentX=useRef(0);
- const startX=useRef(0);
- const maxX=useRef(Math.max(0,width-260));
+import React,{useEffect,useRef} from 'react';
+import {Animated,DeviceEventEmitter,Dimensions,PanResponder,StyleSheet,Text,View} from 'react-native';
+import {WebView} from 'react-native-webview';
+import {setNativeDesklingReady} from '../lib/deskling';
+const HTML=`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent!important}</style>
+<script>(function(){var q=[];function handle(m){if(m.type==='say'||m.type==='react'){var a=window.deskling,fn=m.type;if(a&&typeof a[fn]==='function'){try{a[fn](m.type==='say'?String(m.text):String(m.trigger));return}catch(_){}}q.push(m)}}
+function receive(e){var v=e&&e.data;if(typeof v!=='string')return;try{handle(JSON.parse(v))}catch(_){}}window.addEventListener('message',receive);document.addEventListener('message',receive);
+var n=0,t=setInterval(function(){n++;if(window.deskling&&window.ReactNativeWebView){clearInterval(t);window.ReactNativeWebView.postMessage('deskling-ready');q.splice(0).forEach(handle)}else if(n>600)clearInterval(t)},100)})();</script>
+<script src="https://deskling.app/embed.js" data-character="milo" data-body="#1f8a4c" data-primary="#1f8a4c" data-accent="#f28c28" data-size="sm" data-position="bottom-right" data-say-greet="Welcome to EcoGuardian. Let's help wildlife." data-say-cart="Your wildlife report was submitted. Thank you for taking action!" data-say-deal="Thanks for offering to help. Please check the report and follow its directions." data-say-stock="The rescue report has a new update. Open Rescue to see its latest status." data-say-delivery="Trusted local help is ready. Find rescue groups, vets, and wildlife responders in your city." async></script></head><body></body></html>`;
+export default function DesklingNativeWidget(){
+ const web=useRef(null),x=useRef(new Animated.Value(0)).current,cur=useRef(0),start=useRef(0),max=useRef(Math.max(0,Dimensions.get('window').width-260)),idle=useRef(true),dragging=useRef(false),anim=useRef(null);
  useEffect(()=>{
-  const resize=Dimensions.addEventListener('change',({window})=>{
-   maxX.current=Math.max(0,window.width-260);
-   const next=Math.max(0,Math.min(maxX.current,currentX.current));
-   currentX.current=next;x.setValue(next);
-  });
-  const subscription=DeviceEventEmitter.addListener('ecoguardian-deskling-react',(trigger)=>{
-   webView.current?.postMessage(JSON.stringify({type:'react',trigger:String(trigger)}));
-  });
+  const resize=Dimensions.addEventListener('change',({window})=>{max.current=Math.max(0,window.width-260);cur.current=Math.min(max.current,cur.current);x.setValue(cur.current)});
+  const sub=DeviceEventEmitter.addListener('ecoguardian-deskling-message',m=>{if(m?.type==='say'||m?.type==='react')web.current?.postMessage(JSON.stringify(m));else if(m?.type==='idle')idle.current=!!m.enabled;else if(m?.type==='activity')idle.current=false;else if(m?.type==='visibility')web.current?.injectJavaScript('document.body.style.visibility='+JSON.stringify(m.visible?'visible':'hidden')+';true;')});
   setNativeDesklingReady(true);
-  return()=>{resize.remove();subscription.remove();setNativeDesklingReady(false);};
+  const stroll=()=>{if(!idle.current||dragging.current)return;const to=cur.current<max.current/2?max.current:0;anim.current=Animated.timing(x,{toValue:to,duration:Math.max(3000,Math.abs(to-cur.current)*20),useNativeDriver:true});anim.current.start(({finished})=>{if(finished){cur.current=to;setTimeout(stroll,1100)}})};
+  const timer=setTimeout(stroll,1800);
+  return()=>{clearTimeout(timer);anim.current?.stop();resize.remove();sub.remove();setNativeDesklingReady(false)};
  },[]);
- const drag=useRef(PanResponder.create({
-  onStartShouldSetPanResponder:()=>true,
-  onMoveShouldSetPanResponder:()=>true,
-  onPanResponderGrant:()=>{startX.current=currentX.current;},
-  onPanResponderMove:(_event,gesture)=>{
-   const next=Math.max(0,Math.min(maxX.current,startX.current+gesture.dx));
-   currentX.current=next;x.setValue(next);
-  },
- })).current;
- return <Animated.View pointerEvents="box-none" style={[styles.overlay,{transform:[{translateX:x}]}]}>
-  <View {...drag.panHandlers} style={styles.dragHandle}><Text style={styles.dragText}>⠿</Text></View>
-  <WebView ref={webView} source={{html:WIDGET_HTML,baseUrl:'https://ecoguardiann.vercel.app'}}
-   originWhitelist={['*']} javaScriptEnabled domStorageEnabled scrollEnabled={false}
-   bounces={false} backgroundColor="transparent" style={styles.webView}
-   onMessage={(event)=>{if(event.nativeEvent.data==='deskling-ready')webView.current?.injectJavaScript('window.ReactNativeWebView && true;');}}
-   setSupportMultipleWindows={false} allowsInlineMediaPlayback mediaPlaybackRequiresUserAction/>
- </Animated.View>;
+ const pan=useRef(PanResponder.create({onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,onPanResponderGrant:()=>{dragging.current=true;anim.current?.stop();start.current=cur.current},onPanResponderMove:(_,g)=>{cur.current=Math.max(0,Math.min(max.current,start.current+g.dx));x.setValue(cur.current)},onPanResponderRelease:()=>{dragging.current=false;idle.current=true}})).current;
+ return <Animated.View pointerEvents="box-none" style={[s.wrap,{transform:[{translateX:x}]}]}><View {...pan.panHandlers} style={s.handle}><Text style={s.handleText}>⠿</Text></View><WebView ref={web} source={{html:HTML,baseUrl:'https://ecoguardiann.vercel.app'}} originWhitelist={['*']} javaScriptEnabled domStorageEnabled scrollEnabled={false} bounces={false} backgroundColor="transparent" style={s.web} onMessage={e=>{if(e.nativeEvent.data==='deskling-ready')web.current?.injectJavaScript('true;')}} setSupportMultipleWindows={false}/></Animated.View>
 }
-const styles=StyleSheet.create({
- overlay:{position:'absolute',left:0,bottom:64,width:260,height:180,zIndex:10000,backgroundColor:'transparent'},
- dragHandle:{position:'absolute',top:4,left:2,zIndex:10002,width:28,height:23,alignItems:'center',justifyContent:'center',borderRadius:8,backgroundColor:'rgba(255,255,255,.9)',borderWidth:1,borderColor:'#DCE3DA'},
- dragText:{color:'#183D2D',fontSize:14,fontWeight:'900'},
- webView:{flex:1,backgroundColor:'transparent'}
-});
+const s=StyleSheet.create({wrap:{position:'absolute',left:0,bottom:64,width:260,height:180,zIndex:10000,backgroundColor:'transparent'},handle:{position:'absolute',top:4,left:2,zIndex:10002,width:28,height:24,alignItems:'center',justifyContent:'center',borderRadius:8,backgroundColor:'rgba(255,255,255,.92)',borderWidth:1,borderColor:'#DCE3DA'},handleText:{color:'#183D2D',fontSize:15,fontWeight:'900'},web:{flex:1,backgroundColor:'transparent'}});
