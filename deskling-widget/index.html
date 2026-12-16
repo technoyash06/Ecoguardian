@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EcoGuardian Milo</title>
   <style>
-    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }\n    #ecoguardian-deskling-bridge { animation: deskling-stroll 22s ease-in-out infinite alternate; }\n    @keyframes deskling-stroll { from { transform: translateX(0); } to { transform: translateX(calc(-100vw + 260px)); } }\n    body.dragging #ecoguardian-deskling-bridge { animation-play-state: paused; }\n    #drag-milo { position: fixed; right: 224px; bottom: 160px; z-index: 2147483647; border: 1px solid #dce3da; border-radius: 8px; padding: 3px 7px; background: rgba(255,255,255,.92); color: #183d2d; font: bold 15px Arial; cursor: grab; touch-action: none; user-select: none; }
     #restore-milo {
       position: fixed;
       right: 16px;
@@ -28,9 +28,9 @@
   </style>
 </head>
 <body>
-  <button id="restore-milo" type="button">Bring Milo Back</button>
+  <button id="restore-milo" type="button">Bring Milo Back</button>\n  <button id="drag-milo" type="button" aria-label="Drag Deskling">⠿</button>
   <script>
-    document.getElementById('restore-milo').addEventListener('click', function () {
+    var handle = document.getElementById('drag-milo'), start = null, bridge = null;\n    handle.addEventListener('pointerdown', function (e) { bridge = window.frameElement; start = { x:e.clientX, y:e.clientY, right:parseFloat(getComputedStyle(handle).right), bottom:parseFloat(getComputedStyle(handle).bottom) }; document.body.classList.add('dragging'); handle.setPointerCapture(e.pointerId); handle.style.cursor='grabbing'; });\n    handle.addEventListener('pointermove', function (e) { if (!start) return; var dx=e.clientX-start.x, dy=e.clientY-start.y; handle.style.right=Math.max(0,Math.min(innerWidth-36,start.right-dx))+'px'; handle.style.bottom=Math.max(0,Math.min(innerHeight-28,start.bottom-dy))+'px'; });\n    function stopDrag(){start=null;document.body.classList.remove('dragging');handle.style.cursor='grab';}\n    handle.addEventListener('pointerup',stopDrag); handle.addEventListener('pointercancel',stopDrag);\n    document.getElementById('restore-milo').addEventListener('click', function () {
       try { window.sessionStorage.removeItem('deskling-hidden'); } catch (_) {}
       window.location.reload();
     });
@@ -48,14 +48,14 @@
       }
       function flush() {
         if (!window.deskling || typeof window.deskling.react !== 'function') return false;
-        while (pending.length) send(pending.shift());
+        while (pending.length) { var item = pending.shift(); if (typeof item === 'string') send(item); else if (item.say) { try { window.deskling.say(item.say); } catch (_) {} } }
         window.parent.postMessage({ type: 'deskling-loaded' }, '*');
         return true;
       }
       window.addEventListener('message', function (event) {
         if (event.source !== window.parent) return;
         var message = event.data;
-        if (message && message.type === 'react' && valid.has(message.trigger)) send(message.trigger);
+        if (message && message.type === 'react' && valid.has(message.trigger)) send(message.trigger);\n        if (message && message.type === 'say' && message.text) {\n          if (window.deskling && typeof window.deskling.say === 'function') { try { window.deskling.say(String(message.text)); } catch (_) {} }\n          else pending.push({ say: String(message.text) });\n        }
       });
       var timer = window.setInterval(function () {
         if (flush()) window.clearInterval(timer);
