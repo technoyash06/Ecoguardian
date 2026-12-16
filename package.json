@@ -1,6 +1,6 @@
 {
   "name": "kindred-animal-rescue",
-  "version": "1.8.30",
+  "version": "1.9.1",
   "private": true,
   "main": "index.js",
   "scripts": {
@@ -39,4 +39,3 @@
     "npm": "^10.9.4"
   }
 }
-

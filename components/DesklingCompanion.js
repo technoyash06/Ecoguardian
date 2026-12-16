@@ -17,7 +17,7 @@ import { hideDeskling, reactDeskling, setDesklingCharacter, setDesklingIdleEnabl
 
 const KEY = 'ecoguardian-deskling-suite-v1';
 const DEFAULTS = {
-  character: 'Milo',
+  character: 'Deskling',
   idleStrolls: true,
   stretch: true,
   water: true,
@@ -38,7 +38,7 @@ const DEFAULTS = {
   calendarEvents: [],
 };
 
-const characters = ['Milo', 'Pip', 'Nora', 'Bolt', 'Kai'];
+const characters = ['Deskling', 'Pip', 'Nora', 'Bolt', 'Kai'];
 
 function clockMinutes(value) {
   const match = String(value || '').trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
@@ -114,7 +114,7 @@ export default function DesklingCompanion({ supabase }) {
   const [noteDraft, setNoteDraft] = useState('');
   const [actionDraft, setActionDraft] = useState('');
   const [messageDraft, setMessageDraft] = useState('');
-  const [miloReply, setMiloReply] = useState('');
+  const [desklingReply, setDesklingReply] = useState('');
   const [calendarBusy, setCalendarBusy] = useState(false);
   const [googleAccessToken, setGoogleAccessToken] = useState(null);
   const [reminderDraft, setReminderDraft] = useState('');
@@ -143,7 +143,7 @@ export default function DesklingCompanion({ supabase }) {
           setData(restored);
           setActionDraft(restored.actionItems || '');
           setNoteDraft(restored.meetingNotes || '');
-          setDesklingCharacter(String(restored.character || 'milo').toLowerCase());
+          setDesklingCharacter(String(restored.character || 'deskling').toLowerCase());
           setDesklingIdleEnabled(restored.idleStrolls !== false);
           AsyncStorage.setItem(KEY, JSON.stringify(restored)).catch(() => {});
         } catch (_) {
@@ -183,7 +183,7 @@ export default function DesklingCompanion({ supabase }) {
           const key = 'due:' + reminder.id;
           if (!firedAlerts.current.has(key)) {
             firedAlerts.current.add(key);
-            promptReminder('A reminder from Milo', reminder.text,
+            promptReminder('A reminder from Deskling', reminder.text,
               () => save({ reminders: (data.reminders || []).filter((item) => item.id !== reminder.id) }),
               () => {
                 firedAlerts.current.delete(key);
@@ -308,7 +308,7 @@ export default function DesklingCompanion({ supabase }) {
         dueAt: event.startAt - 5 * 60 * 1000, urgent: false, headSent: true, calendarEvent: true,
       }));
       save({ calendarEvents: events, calendarProvider: 'google', reminders: [...(data.reminders || []).filter((item) => !item.calendarEvent), ...eventReminders] });
-      Alert.alert('Google Calendar connected', events.length + ' events found in the next 7 days. Milo will remind you 5 minutes before upcoming meetings while EcoGuardian is open.');
+      Alert.alert('Google Calendar connected', events.length + ' events found in the next 7 days. Deskling will remind you 5 minutes before upcoming meetings while EcoGuardian is open.');
     } catch (error) {
       Alert.alert('Could not load Google Calendar', error?.message || 'Check the Google Calendar API and OAuth settings, then try again.');
     } finally { setCalendarBusy(false); }
@@ -336,7 +336,7 @@ export default function DesklingCompanion({ supabase }) {
         urgent: false, headSent: true, calendarEvent: true,
       }));
       save({ calendarEvents: events, calendarProvider: 'apple', reminders: [...(data.reminders || []).filter((item) => !item.calendarEvent), ...eventReminders] });
-      Alert.alert('Apple Calendar connected', events.length + ' events found in the next 7 days. Milo will remind you 5 minutes before upcoming meetings while EcoGuardian is open.');
+      Alert.alert('Apple Calendar connected', events.length + ' events found in the next 7 days. Deskling will remind you 5 minutes before upcoming meetings while EcoGuardian is open.');
     } catch (error) {
       Alert.alert('Could not read Apple Calendar', error?.message || 'Check macOS Calendar permissions, then try again.');
     } finally {
@@ -381,7 +381,7 @@ export default function DesklingCompanion({ supabase }) {
     setMemoryDraft('');
   };
 
-  const sendToMilo = () => {
+  const sendToDeskling = () => {
     const message = messageDraft.trim();
     if (!message) return;
     const lower = message.toLowerCase();
@@ -418,7 +418,7 @@ export default function DesklingCompanion({ supabase }) {
     } else if (lower.startsWith('hello') || lower.startsWith('hi ') || lower === 'hi') {
       reply = 'Hi! I’m here to help with reminders and your day.';
     }
-    setMiloReply(reply);
+    setDesklingReply(reply);
     setMessageDraft('');
   };
 
@@ -434,13 +434,13 @@ export default function DesklingCompanion({ supabase }) {
   const buildFollowUp = () => {
     const text = noteDraft.trim();
     if (!text) {
-      Alert.alert('Add meeting notes first', 'Milo can draft a recap from notes you enter here. Nothing will be sent.');
+      Alert.alert('Add meeting notes first', 'Deskling can draft a recap from notes you enter here. Nothing will be sent.');
       return;
     }
     const actions = actionDraft.trim();
     const draft = 'Subject: Meeting follow-up\n\n' + text + (actions ? '\n\nAction items:\n' + actions : '');
     save({ meetingNotes: text, actionItems: actions, followUp: draft });
-    Alert.alert('Draft ready', 'Your recap is saved in this app. Milo will not send it.');
+    Alert.alert('Draft ready', 'Your recap is saved in this app. Deskling will not send it.');
   };
 
   const pages = ['Companion', 'Plan', 'Meetings', 'Memory'];
@@ -448,14 +448,14 @@ export default function DesklingCompanion({ supabase }) {
     Platform.OS === 'web' && typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test((navigator.platform || '') + ' ' + (navigator.userAgent || ''))
   );
 
-  if (!loaded) return <View style={styles.card}><Text style={styles.body}>Loading Milo’s settings…</Text></View>;
+  if (!loaded) return <View style={styles.card}><Text style={styles.body}>Loading Deskling’s settings…</Text></View>;
 
   return (
     <View style={styles.wrap}>
       <View style={styles.intro}>
         <Text style={styles.kicker}>YOUR DESKLING</Text>
-        <Text style={styles.title}>Milo’s companion center</Text>
-        <Text style={styles.muted}>Set up gentle reminders, plan your day, and control what Milo remembers.</Text>
+        <Text style={styles.title}>Deskling’s companion center</Text>
+        <Text style={styles.muted}>Set up gentle reminders, plan your day, and control what Deskling remembers.</Text>
       </View>
       <View style={styles.tabs}>
         {pages.map((item) => (
@@ -467,25 +467,25 @@ export default function DesklingCompanion({ supabase }) {
 
       {page === 'Companion' ? <>
         <View style={styles.card}>
-          <Text style={styles.heading}>Milo’s routine</Text>
-          <Text style={styles.muted}>The Deskling character strolls along the app’s bottom edge while you’re idle, pauses for a gentle reminder, and naps briefly after two breaks. Drag the handle to move Milo along the bottom.</Text>
+          <Text style={styles.heading}>Deskling’s routine</Text>
+          <Text style={styles.muted}>The Deskling character strolls along the app’s bottom edge while you’re idle, pauses for a gentle reminder, and naps briefly after two breaks. Drag the handle to move Deskling along the bottom.</Text>
           <Toggle label="Stroll while EcoGuardian is idle" value={data.idleStrolls} onValueChange={(value) => { save({ idleStrolls: value }); setDesklingIdleEnabled(value); }} />
           <Text style={styles.body}>Pause between strolls; nap after {data.napAfterBreaks} breaks.</Text>
           <View style={styles.characterRow}>
             {characters.map((name) => <Pressable key={name} onPress={() => { save({ character: name }); setDesklingCharacter(name.toLowerCase()); }} style={[styles.character, data.character === name && styles.selectedCharacter]}><Text style={styles.characterText}>{name}</Text></Pressable>)}
           </View>
           <View style={styles.buttonRow}>
-            <Action onPress={() => reactDeskling('greet')}>Click to greet Milo</Action>
-            <Action secondary onPress={hideDeskling}>Pause / hide Milo</Action>
-            <Action secondary onPress={showDeskling}>Bring Milo back</Action>
+            <Action onPress={() => reactDeskling('greet')}>Click to greet Deskling</Action>
+            <Action secondary onPress={hideDeskling}>Pause / hide Deskling</Action>
+            <Action secondary onPress={showDeskling}>Bring Deskling back</Action>
           </View>
         </View>
         <View style={styles.card}>
-          <Text style={styles.heading}>Talk to Milo</Text>
-          <Text style={styles.muted}>Type a quick question. Milo can use the tasks saved in this companion center; replies appear as text on screen; Milo never speaks aloud.</Text>
-          <TextInput value={messageDraft} onChangeText={setMessageDraft} placeholder="What’s next?" placeholderTextColor="#849087" style={styles.input} onSubmitEditing={sendToMilo} />
-          <Action onPress={sendToMilo}>Ask Milo</Action>
-          {miloReply ? <Text style={styles.reply}>{miloReply}</Text> : null}
+          <Text style={styles.heading}>Talk to Deskling</Text>
+          <Text style={styles.muted}>Type a quick question. Deskling can use the tasks saved in this companion center; replies appear as text on screen; Deskling never speaks aloud.</Text>
+          <TextInput value={messageDraft} onChangeText={setMessageDraft} placeholder="What’s next?" placeholderTextColor="#849087" style={styles.input} onSubmitEditing={sendToDeskling} />
+          <Action onPress={sendToDeskling}>Ask Deskling</Action>
+          {desklingReply ? <Text style={styles.reply}>{desklingReply}</Text> : null}
         </View>
         <View style={styles.card}>
           <Text style={styles.heading}>Gentle reminders</Text>
@@ -493,7 +493,7 @@ export default function DesklingCompanion({ supabase }) {
           <View style={styles.buttonRow}><TextInput value={String(data.stretchIntervalMin)} onChangeText={(value) => save({ stretchIntervalMin: value.replace(/[^0-9]/g, '') })} keyboardType="number-pad" placeholder="Stretch minutes" placeholderTextColor="#849087" style={[styles.input, { flex: 1 }]} /><TextInput value={String(data.waterIntervalMin)} onChangeText={(value) => save({ waterIntervalMin: value.replace(/[^0-9]/g, '') })} keyboardType="number-pad" placeholder="Water minutes" placeholderTextColor="#849087" style={[styles.input, { flex: 1 }]} /></View>
           <Toggle label={"Stretch break · every " + data.stretchIntervalMin + " minutes"} value={data.stretch} onValueChange={(value) => setHabitEnabled('stretch', value, Number(data.stretchIntervalMin) || 45)} />
           <Toggle label={"Water break · every " + data.waterIntervalMin + " minutes"} value={data.water} onValueChange={(value) => setHabitEnabled('water', value, Number(data.waterIntervalMin) || 60)} />
-          <TextInput value={reminderDraft} onChangeText={setReminderDraft} placeholder="What should Milo remind you about?" placeholderTextColor="#849087" style={styles.input} />
+          <TextInput value={reminderDraft} onChangeText={setReminderDraft} placeholder="What should Deskling remind you about?" placeholderTextColor="#849087" style={styles.input} />
           <View style={styles.buttonRow}>
             <TextInput value={reminderMinutes} onChangeText={setReminderMinutes} keyboardType="number-pad" placeholder="Minutes from now" placeholderTextColor="#849087" style={[styles.input, { flex: 1 }]} />
             <Action onPress={addReminder}>Set reminder</Action>
@@ -585,13 +585,13 @@ export default function DesklingCompanion({ supabase }) {
       </> : null}
 
       {page === 'Memory' ? <View style={styles.card}>
-        <Text style={styles.heading}>Milo’s memory</Text>
+        <Text style={styles.heading}>Deskling’s memory</Text>
         <Text style={styles.muted}>Memory is saved on this device. Add something only when you choose, and review or delete it any time.</Text>
         <TextInput value={memoryDraft} onChangeText={setMemoryDraft} placeholder="A routine, preference, or name to remember" placeholderTextColor="#849087" style={styles.input} />
         <View style={styles.buttonRow}><Action onPress={addMemory}>{editingMemoryId ? 'Save changes' : 'Remember this'}</Action>{editingMemoryId ? <Action secondary onPress={() => { setEditingMemoryId(null); setMemoryDraft(''); }}>Cancel</Action> : null}</View>
         <View style={styles.buttonRow}>
-          <Action secondary onPress={() => Share.share({ message: data.memories.map((item) => item.text).join('\n') || 'No Milo memories saved.' })}>Export memories</Action>
-          <Action secondary onPress={() => Alert.alert('Delete all memories?', 'This removes every saved Milo memory from this device.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete all', style: 'destructive', onPress: () => save({ memories: [] }) }])}>Delete all</Action>
+          <Action secondary onPress={() => Share.share({ message: data.memories.map((item) => item.text).join('\n') || 'No Deskling memories saved.' })}>Export memories</Action>
+          <Action secondary onPress={() => Alert.alert('Delete all memories?', 'This removes every saved Deskling memory from this device.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete all', style: 'destructive', onPress: () => save({ memories: [] }) }])}>Delete all</Action>
         </View>
         {data.memories.map((item) => <View key={item.id} style={styles.listRow}><Text style={[styles.body, { flex: 1 }]}>{item.text}</Text><Pressable onPress={() => { setEditingMemoryId(item.id); setMemoryDraft(item.text); }}><Text style={styles.actionText}>Edit</Text></Pressable><Pressable onPress={() => { if (editingMemoryId === item.id) { setEditingMemoryId(null); setMemoryDraft(''); } save({ memories: data.memories.filter((entry) => entry.id !== item.id) }); }}><Text style={styles.remove}>Delete</Text></Pressable></View>)}
       </View> : null}
