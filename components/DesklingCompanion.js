@@ -228,7 +228,8 @@ export default function DesklingCompanion({ supabase }) {
     'This control center is ready for the integration, but EcoGuardian still needs its provider sign-in and permissions configured before it can access your account.',
   );
 
-  const promptReminder = (title, message, onYes, onLater) => {\n    message = typeof message === 'string' ? message : (message?.text || message?.title || 'You have a reminder.');
+  const promptReminder = (title, message, onYes, onLater) => {
+    message = typeof message === 'string' ? message : (message?.text || message?.title || 'You have a reminder.');
     if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
       if (window.confirm(title + '\n\n' + message)) onYes(); else onLater();
       return;
