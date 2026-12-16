@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - feat/deskling-companion-suite
     paths:
       - App.js
       - app.json
@@ -56,12 +57,12 @@ jobs:
           java-version: '17'
 
       - name: Build APK locally (avoids the EAS cloud-build quota)
-        run: eas build --platform android --profile preview --local --non-interactive --output=./EcoGuardian-1.8.18.apk
+        run: eas build --platform android --profile preview --local --non-interactive --output=./EcoGuardian-1.8.19.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EcoGuardian-Android-1.8.18-APK
-          path: EcoGuardian-1.8.18.apk
+          name: EcoGuardian-Android-1.8.19-APK
+          path: EcoGuardian-1.8.19.apk
           if-no-files-found: error
           retention-days: 30

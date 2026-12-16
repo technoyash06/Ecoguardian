@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
-import { DeviceEventEmitter, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, DeviceEventEmitter, Dimensions, PanResponder, StyleSheet, Text, View } from 'react-native';
+import * as Speech from 'expo-speech';
 import { WebView } from 'react-native-webview';
 import { setNativeDesklingReady } from '../lib/deskling';
 
@@ -46,7 +47,19 @@ const WIDGET_HTML = `<!doctype html>
         if (typeof value !== 'string') return;
         var message;
         try { message = JSON.parse(value); } catch (_) { return; }
-        if (!message || message.type !== 'react' || !message.trigger) return;
+        if (!message) return;
+        if (message.type === 'show') {
+          try { window.sessionStorage.removeItem('deskling-hidden'); } catch (_) {}
+          window.location.reload();
+          return;
+        }
+        if (message.type === 'hide') {
+          if (window.deskling && typeof window.deskling.hide === 'function') {
+            try { window.deskling.hide(); } catch (_) {}
+          }
+          return;
+        }
+        if (message.type !== 'react' || !message.trigger) return;
         react(String(message.trigger));
       }
       window.addEventListener('message', receive);
@@ -89,23 +102,142 @@ const WIDGET_HTML = `<!doctype html>
 
 export default function DesklingNativeWidget() {
   const webView = useRef(null);
+  const [character, setCharacter] = useState('milo');
+  const [sleeping, setSleeping] = useState(false);
+  const initialWidth = Dimensions.get('window').width;
+  const trackWidth = useRef(initialWidth);
+  const maxX = useRef(Math.max(0, initialWidth - 260));
+  const currentX = useRef(maxX.current);
+  const direction = useRef(-1);
+  const breaks = useRef(0);
+  const position = useRef(new Animated.Value(maxX.current)).current;
+  const animation = useRef(null);
+  const timer = useRef(null);
+  const lastActivity = useRef(Date.now());
+  const idleEnabled = useRef(true);
+  const dragStartX = useRef(currentX.current);
+  const dragResponder = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
+    onPanResponderGrant: () => {
+      lastActivity.current = Date.now();
+      animation.current?.stop();
+      if (timer.current) clearTimeout(timer.current);
+      dragStartX.current = currentX.current;
+    },
+    onPanResponderMove: (_event, gesture) => {
+      const next = Math.max(0, Math.min(maxX.current, dragStartX.current + gesture.dx));
+      currentX.current = next;
+      position.setValue(next);
+    },
+    onPanResponderRelease: () => {
+      direction.current = currentX.current < maxX.current / 2 ? 1 : -1;
+      DeviceEventEmitter.emit('ecoguardian-deskling-activity');
+    },
+    onPanResponderTerminate: () => DeviceEventEmitter.emit('ecoguardian-deskling-activity'),
+  })).current;
+  const html = WIDGET_HTML.replace('data-character="milo"', 'data-character="' + character + '"');
+  const source = useMemo(() => ({ html, baseUrl: 'https://ecoguardiann.vercel.app' }), [html]);
 
   useEffect(() => {
-    const subscription = DeviceEventEmitter.addListener('ecoguardian-deskling-react', (trigger) => {
+    const positionListener = position.addListener(({ value }) => { currentX.current = value; });
+    const walk = () => {
+      if (!idleEnabled.current) return;
+      if (timer.current) clearTimeout(timer.current);
+      if (Date.now() - lastActivity.current < 30000) {
+        timer.current = setTimeout(walk, 30000 - (Date.now() - lastActivity.current));
+        return;
+      }
+      const target = direction.current > 0 ? maxX.current : 0;
+      const distance = Math.abs(target - currentX.current);
+      if (distance < 10) {
+        breaks.current += 1;
+        Speech.speak(breaks.current % 2 ? 'Taking a little pause. Remember to stretch and take a breath.' : 'A gentle water break can help.', { rate: 0.95 });
+        if (breaks.current >= 2) {
+          breaks.current = 0;
+          setSleeping(true);
+          Speech.speak('Milo is taking a short nap.', { rate: 0.95 });
+          timer.current = setTimeout(() => { setSleeping(false); direction.current *= -1; lastActivity.current = Date.now() - 30000; walk(); }, 8000);
+        } else {
+          direction.current *= -1;
+          timer.current = setTimeout(walk, 4000);
+        }
+        return;
+      }
+      const duration = Math.max(3500, Math.min(12000, distance * 12));
+      animation.current = Animated.timing(position, { toValue: target, duration, useNativeDriver: false });
+      animation.current.start(({ finished }) => {
+        if (!finished) return;
+        currentX.current = target;
+        direction.current *= -1;
+        breaks.current += 1;
+        Speech.speak(breaks.current % 2 ? 'Taking a little pause. Remember to stretch and take a breath.' : 'A gentle water break can help.', { rate: 0.95 });
+        if (breaks.current >= 2) {
+          breaks.current = 0;
+          setSleeping(true);
+          Speech.speak('Milo is taking a short nap.', { rate: 0.95 });
+          timer.current = setTimeout(() => { setSleeping(false); lastActivity.current = Date.now() - 30000; walk(); }, 8000);
+        } else timer.current = setTimeout(walk, 4000);
+      });
+    };
+    timer.current = setTimeout(walk, 30000);
+    const activity = DeviceEventEmitter.addListener('ecoguardian-deskling-activity', () => {
+      lastActivity.current = Date.now();
+      animation.current?.stop();
+      if (timer.current) clearTimeout(timer.current);
+      setSleeping(false);
+      if (idleEnabled.current) timer.current = setTimeout(walk, 30000);
+    });
+    const idle = DeviceEventEmitter.addListener('ecoguardian-deskling-idle', (enabled) => {
+      idleEnabled.current = !!enabled;
+      if (timer.current) clearTimeout(timer.current);
+      animation.current?.stop();
+      setSleeping(false);
+      if (idleEnabled.current) timer.current = setTimeout(walk, 30000);
+    });
+    const sizeChange = Dimensions.addEventListener('change', ({ window }) => {
+      trackWidth.current = window.width;
+      maxX.current = Math.max(0, window.width - 260);
+      const next = Math.max(0, Math.min(maxX.current, currentX.current));
+      currentX.current = next;
+      position.setValue(next);
+    });
+    const reaction = DeviceEventEmitter.addListener('ecoguardian-deskling-react', (trigger) => {
       webView.current?.postMessage(JSON.stringify({ type: 'react', trigger: String(trigger) }));
+    });
+    const hide = DeviceEventEmitter.addListener('ecoguardian-deskling-hide', () => {
+      webView.current?.postMessage(JSON.stringify({ type: 'hide' }));
+    });
+    const show = DeviceEventEmitter.addListener('ecoguardian-deskling-show', () => {
+      webView.current?.postMessage(JSON.stringify({ type: 'show' }));
+    });
+    const characterChange = DeviceEventEmitter.addListener('ecoguardian-deskling-character', (value) => {
+      const next = String(value || '').trim().toLowerCase();
+      if (/^[a-z0-9_-]{1,40}$/.test(next)) setCharacter(next);
     });
     setNativeDesklingReady(true);
     return () => {
-      subscription.remove();
+      reaction.remove();
+      hide.remove();
+      show.remove();
+      characterChange.remove();
+      activity.remove();
+      idle.remove();
+      sizeChange.remove();
+      position.removeListener(positionListener);
+      if (timer.current) clearTimeout(timer.current);
+      animation.current?.stop();
       setNativeDesklingReady(false);
     };
   }, []);
 
   return (
-    <View pointerEvents="box-none" style={styles.overlay}>
+    <Animated.View pointerEvents="box-none" style={[styles.overlay, { transform: [{ translateX: position }] }]}>
+      <View {...dragResponder.panHandlers} style={styles.dragHandle}><Text style={styles.dragHandleText}>⠿</Text></View>
+      {sleeping ? <View pointerEvents="none" style={styles.sleepBadge}><Text style={styles.sleepText}>Z z z</Text></View> : null}
       <WebView
         ref={webView}
-        source={{ html: WIDGET_HTML, baseUrl: 'https://ecoguardiann.vercel.app' }}
+        source={source}
         originWhitelist={['*']}
         javaScriptEnabled
         domStorageEnabled
@@ -122,11 +254,15 @@ export default function DesklingNativeWidget() {
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction
       />
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { position: 'absolute', right: 0, bottom: 64, width: 260, height: 180, zIndex: 10000, backgroundColor: 'transparent' },
+  overlay: { position: 'absolute', left: 0, bottom: 64, width: 260, height: 180, zIndex: 10000, backgroundColor: 'transparent' },
+  dragHandle: { position: 'absolute', top: 2, left: 2, zIndex: 10002, width: 32, height: 22, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.9)', borderWidth: 1, borderColor: '#DCE3DA' },
+  dragHandleText: { color: '#183D2D', fontSize: 14, fontWeight: '900' },
+  sleepBadge: { position: 'absolute', top: 4, right: 10, zIndex: 10001, backgroundColor: 'rgba(255,255,255,0.88)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
+  sleepText: { color: '#183D2D', fontSize: 11, fontWeight: '800' },
   webView: { flex: 1, backgroundColor: 'transparent' },
 });

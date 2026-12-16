@@ -1,6 +1,39 @@
-const { app, BrowserWindow, net, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, protocol, session, shell } = require('electron');
+const { execFile } = require('node:child_process');
+const fs = require('node:fs/promises');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
+
+const APPLE_CALENDAR_SCRIPT = `
+tell application "Calendar"
+  set rangeStart to current date
+  set rangeEnd to rangeStart + (7 * days)
+  set epochStart to current date
+  set year of epochStart to 1970
+  set month of epochStart to January
+  set day of epochStart to 1
+  set time of epochStart to 0
+  set outputText to ""
+  repeat with calendarItem in calendars
+    repeat with calendarEvent in (every event of calendarItem whose start date ≥ rangeStart and start date ≤ rangeEnd)
+      set eventStart to start date of calendarEvent
+      set eventEpoch to (eventStart - epochStart) as integer
+      set eventEndEpoch to (end date of calendarEvent - epochStart) as integer
+      set outputText to outputText & (summary of calendarEvent as text) & tab & (eventEpoch as text) & tab & (eventEndEpoch as text) & linefeed
+    end repeat
+  end repeat
+  return outputText
+end tell
+`;
+
+function readAppleCalendarEvents() {
+  return new Promise((resolve, reject) => {
+    if (process.platform !== 'darwin') { reject(new Error('Apple Calendar is available only in the macOS app.')); return; }
+    execFile('osascript', ['-e', APPLE_CALENDAR_SCRIPT], { timeout: 15000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
+      if (error) { reject(new Error(String(stderr || error.message || 'Apple Calendar access was denied.'))); return; }
+      resolve(String(stdout || '').trim());
+    });
+  });
+}
 
 const AUTH_SCHEME = 'kindred:';
 let mainWindow;
@@ -94,6 +127,30 @@ function installDesklingFramePolicyCompatibility() {
   );
 }
 
+function sendDesklingMenuCommand(command) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.executeJavaScript(
+    `window.dispatchEvent(new CustomEvent('ecoguardian:menu', { detail: ${JSON.stringify(command)} }));`
+  ).catch(() => {});
+}
+
+function installAppMenu() {
+  const template = [
+    { label: app.name || 'EcoGuardian', submenu: [
+      { label: 'Open EcoGuardian', click: () => { if (!mainWindow || mainWindow.isDestroyed()) createWindow(); else { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); mainWindow.focus(); } } },
+      { type: 'separator' },
+      { label: 'Open Deskling companion', click: () => sendDesklingMenuCommand('companion') },
+      { label: 'Hide Milo', click: () => sendDesklingMenuCommand('hide') },
+      { label: 'Bring Milo Back', click: () => sendDesklingMenuCommand('show') },
+      { type: 'separator' },
+      { role: 'quit' },
+    ] },
+    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+    { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'close' }] },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 520,
@@ -106,6 +163,7 @@ function createWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      preload: path.join(__dirname, 'preload.cjs'),
       sandbox: true,
     },
   });
@@ -131,8 +189,13 @@ app.whenReady().then(() => {
     callback(appOrigin(requestingUrl) && ['geolocation', 'media', 'notifications'].includes(permission));
   });
   installDesklingFramePolicyCompatibility();
+  installAppMenu();
+  ipcMain.handle('calendar:list-apple-events', async () => {
+    try { return { eventsText: await readAppleCalendarEvents() }; }
+    catch (error) { return { error: error.message || 'Could not read Apple Calendar.' }; }
+  });
   const exportDirectory = path.join(__dirname, '..', 'dist');
-  protocol.handle('kindred', (request) => {
+  protocol.handle('kindred', async (request) => {
     const requestUrl = new URL(request.url);
     let pathname = decodeURIComponent(requestUrl.pathname);
     if (pathname === '/' || pathname === '') pathname = '/index.html';
@@ -142,7 +205,35 @@ app.whenReady().then(() => {
       return new Response('Not found', { status: 404 });
     }
 
-    return net.fetch(pathToFileURL(resolvedFile).toString());
+    try {
+      const contents = await fs.readFile(resolvedFile);
+      const extension = path.extname(resolvedFile).toLowerCase();
+      const contentTypes = {
+        '.html': 'text/html; charset=utf-8',
+        '.js': 'application/javascript; charset=utf-8',
+        '.mjs': 'application/javascript; charset=utf-8',
+        '.css': 'text/css; charset=utf-8',
+        '.json': 'application/json; charset=utf-8',
+        '.map': 'application/json; charset=utf-8',
+        '.svg': 'image/svg+xml',
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.webp': 'image/webp',
+        '.gif': 'image/gif',
+        '.ico': 'image/x-icon',
+        '.woff': 'font/woff',
+        '.woff2': 'font/woff2',
+        '.ttf': 'font/ttf',
+        '.wasm': 'application/wasm',
+      };
+      return new Response(contents, {
+        status: 200,
+        headers: { 'Content-Type': contentTypes[extension] || 'application/octet-stream' },
+      });
+    } catch {
+      return new Response('Not found', { status: 404 });
+    }
   });
 
   createWindow();
