@@ -415,40 +415,29 @@ export default function DesklingCompanion({ supabase }) {
       }
       return;
     }
-    const todayMinute = new Date().getHours() * 60 + new Date().getMinutes();
-    const nextTask = data.tasks
-      .map((task) => ({ ...task, minute: clockMinutes(task.time) }))
-      .filter((task) => task.minute !== null && task.minute >= todayMinute)
-      .sort((a, b) => a.minute - b.minute)[0];
-    const nextEvent = (data.calendarEvents || [])
-      .filter((event) => Number.isFinite(event.startAt) && event.startAt >= now)
-      .sort((a, b) => a.startAt - b.startAt)[0];
-    const nextItem = !nextTask ? nextEvent : !nextEvent ? nextTask
-      : nextTask.minute <= (new Date(nextEvent.startAt).getHours() * 60 + new Date(nextEvent.startAt).getMinutes()) ? nextTask : nextEvent;
-    let reply = 'I can help with your day. Add a task in Plan, or tell me “remind me to stretch in 30 minutes.”';
-    if ((lower.includes('remember') || lower.includes('memory')) && (lower.includes('what') || lower.includes('show') || lower.includes('list'))) {
-      reply = data.memories.length ? 'Here’s what I remember: ' + data.memories.map((item) => item.text).join('; ') : 'I don’t have any saved memories yet. Add one in Memory when you want me to remember it.';
-    } else if (lower.startsWith('remind me to ')) {
-      const request = message.slice('remind me to '.length).trim();
-      const match = request.match(/^(.*?)\s+in\s+(\d+)\s*(minutes?|mins?|hours?|hrs?)$/i);
-      if (match && match[1].trim()) {
-        const amount = Number(match[2]) * (/^h/i.test(match[3]) ? 60 : 1);
-        if (addReminder(match[1].trim(), amount, false)) reply = 'I’ll remind you to ' + match[1].trim() + ' in ' + amount + ' minutes.';
-      } else if (request) {
-        save({ customReminder: request });
-        reply = 'I saved that as your custom reminder. To set its time, use Gentle reminders.';
-      }
-    } else if ((lower.includes('next') || lower.includes('free') || lower.includes('available') || lower.includes('meeting')) && nextItem) {
-      const title = nextItem.title;
-      const when = nextItem.startAt ? new Date(nextItem.startAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : nextItem.time;
-      reply = 'Next up: ' + title + ' at ' + when + '.';
-    } else if ((lower.includes('next') || lower.includes('free') || lower.includes('available') || lower.includes('meeting')) && !nextItem) {
-      reply = 'I don’t see a saved task or calendar event coming up. Add one in Plan or connect your calendar.';
-    } else if (lower.startsWith('hello') || lower.startsWith('hi ') || lower === 'hi') {
-      reply = 'Hi! I’m here to help with reminders and your day.';
-    }
-    setDesklingReply(reply);
     setMessageDraft('');
+    setDesklingReply('Deskling is thinking…');
+    try {
+      const context = {
+        tasks: (data.tasks || []).slice(0, 30).map(({ title, time, approved }) => ({ title, time, approved })),
+        calendarEvents: (data.calendarEvents || []).slice(0, 20).map(({ title, startAt }) => ({ title, startAt })),
+        memories: (data.memories || []).slice(0, 20).map(({ text }) => text),
+      };
+      const response = await fetch('https://ecoguardiann.vercel.app/api/gemini', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'chat', text: message, context, now: new Date().toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Deskling could not reach Gemini. Please try again.');
+      const reply = result.reply || result.message;
+      if (!reply) throw new Error('Deskling did not receive a response. Please try again.');
+      setDesklingReply(reply);
+      sayDeskling(reply);
+    } catch (error) {
+      const fallback = error?.message || 'I’m having trouble connecting right now. Please try again in a moment.';
+      setDesklingReply(fallback);
+      sayDeskling(fallback);
+    }
   };
 
   const approveActionItems = () => {
@@ -512,7 +501,7 @@ export default function DesklingCompanion({ supabase }) {
         </View>
         <View style={styles.card}>
           <Text style={styles.heading}>Talk to Deskling</Text>
-          <Text style={styles.muted}>Type a quick question. Deskling can use the tasks saved in this companion center; replies appear as text on screen; Deskling never speaks aloud.</Text>
+          <Text style={styles.muted}>Ask Deskling anything. Gemini can answer general questions and use your saved tasks, calendar events, and memories for context. Replies appear on screen; Deskling never speaks aloud.</Text>
           <TextInput value={messageDraft} onChangeText={setMessageDraft} placeholder="What’s next?" placeholderTextColor="#849087" style={styles.input} onSubmitEditing={sendToDeskling} />
           <Action onPress={sendToDeskling}>Ask Deskling</Action>
           {desklingReply ? <Text style={styles.reply}>{desklingReply}</Text> : null}
