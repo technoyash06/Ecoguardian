@@ -171,7 +171,7 @@ export default function DesklingNativeWidget() {
     },
     onPanResponderMove: (_event, gesture) => {
       const nextX = Math.max(0, Math.min(maxX.current, dragStartX.current + gesture.dx));
-      const nextY = Math.max(0, Math.min(maxY.current, dragStartY.current + gesture.dy));
+      const nextY = Math.max(-maxY.current, Math.min(maxY.current, dragStartY.current + gesture.dy));
       currentX.current = nextX;
       currentY.current = nextY;
       position.setValue(nextX);
@@ -254,7 +254,7 @@ export default function DesklingNativeWidget() {
       maxX.current = Math.max(0, window.width - 260);
       maxY.current = Math.max(0, window.height - 210);
       const next = Math.max(0, Math.min(maxX.current, currentX.current));
-      const nextY = Math.max(0, Math.min(maxY.current, currentY.current));
+      const nextY = Math.max(-maxY.current, Math.min(maxY.current, currentY.current));
       currentX.current = next; currentY.current = nextY;
       position.setValue(next); positionY.setValue(nextY);
     });
@@ -297,7 +297,7 @@ export default function DesklingNativeWidget() {
   }, []);
 
   return (
-    <Animated.View {...dragResponder.panHandlers} pointerEvents="box-none" style={[styles.overlay, { transform: [{ translateX: position }, { translateY: positionY }] }]}>
+    <Animated.View {...dragResponder.panHandlers} pointerEvents="auto" style={[styles.overlay, { transform: [{ translateX: position }, { translateY: positionY }] }]}>
       {bubbleText ? <View pointerEvents="none" style={styles.speechBubble}><Text style={styles.speechText}>{bubbleText}</Text></View> : null}
       {sleeping ? <View pointerEvents="none" style={styles.sleepBadge}><Text style={styles.sleepText}>Z z z</Text></View> : null}
       <Animated.View style={{ flex: 1, transform: [{ translateY: gait.interpolate({ inputRange: [-1, 0, 1], outputRange: [1, -2, 1] }) }, { rotateZ: gait.interpolate({ inputRange: [-1, 0, 1], outputRange: ['1deg', '0deg', '-1deg'] }) }] }}>
