@@ -227,10 +227,21 @@ export default function DesklingNativeWidget() {
         setBubbleText(breaks.current % 2 ? 'Time for a stretch and a deep breath.' : 'A little water break might feel good.');
         if (breaks.current >= 2) {
           breaks.current = 0;
+          sleepingRef.current = true;
           setSleeping(true);
+          animation.current?.stop();
           stopGait();
+          if (timer.current) clearTimeout(timer.current);
+          webView.current?.postMessage(JSON.stringify({ type: 'sleep', sleeping: true }));
           setBubbleText('Milo is taking a little nap.');
-          timer.current = setTimeout(() => { setSleeping(false); sleepingRef.current = false; webView.current?.postMessage(JSON.stringify({ type: 'sleep', sleeping: false })); lastActivity.current = Date.now() - 15000; walk(); }, 8000);
+          timer.current = setTimeout(() => {
+            sleepingRef.current = false;
+            setSleeping(false);
+            webView.current?.postMessage(JSON.stringify({ type: 'sleep', sleeping: false }));
+            direction.current *= -1;
+            lastActivity.current = Date.now() - 15000;
+            walk();
+          }, 8000);
         } else timer.current = setTimeout(walk, 4000);
       });
     };
