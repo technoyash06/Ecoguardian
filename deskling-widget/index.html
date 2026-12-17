@@ -5,72 +5,129 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>EcoGuardian Milo</title>
   <style>
-    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }\n    #ecoguardian-deskling-bridge { animation: deskling-stroll 22s ease-in-out infinite alternate; }\n    @keyframes deskling-stroll { from { transform: translateX(0); } to { transform: translateX(calc(-100vw + 260px)); } }\n    body.dragging #ecoguardian-deskling-bridge { animation-play-state: paused; }\n    #drag-milo { position: fixed; right: 224px; bottom: 160px; z-index: 2147483647; border: 1px solid #dce3da; border-radius: 8px; padding: 3px 7px; background: rgba(255,255,255,.92); color: #183d2d; font: bold 15px Arial; cursor: grab; touch-action: none; user-select: none; }
-    #sleep-overlay { position:fixed; right:8px; bottom:0; width:250px; height:180px; pointer-events:none; z-index:2147483646; opacity:0; transition:opacity .3s; }
-    #sleep-overlay.sleeping { opacity:1; }
-    #sleep-blanket { position:absolute; right:16px; bottom:-104px; width:174px; height:112px; box-sizing:border-box; border:3px solid #d4c19c; border-radius:48% 48% 8px 8px; background:repeating-linear-gradient(135deg,#f7efdf 0 12px,#e8d9ba 12px 24px); box-shadow:0 3px 9px #26351f55; transition:transform 1.8s cubic-bezier(.2,.75,.2,1); }
-    #sleep-overlay.sleeping #sleep-blanket { transform:translateY(-90px); }
-    #sleep-zzz { position:absolute; right:44px; bottom:112px; color:#477dba; font:bold 25px Arial,sans-serif; opacity:0; transform:translateY(10px); transition:opacity .5s .9s,transform .7s .9s; }
-    #sleep-overlay.sleeping #sleep-zzz { opacity:1; transform:translateY(-8px); animation:zzz-float 1.8s ease-in-out infinite alternate; }
-    @keyframes zzz-float { to { transform:translateY(-22px); } }
-    #restore-milo {
-      position: fixed;
-      right: 16px;
-      bottom: 108px;
-      z-index: 2147483647;
-      border: 1px solid rgba(80, 90, 100, .22);
-      border-radius: 6px;
-      padding: 5px 9px;
-      background: rgba(255, 255, 255, .96);
-      color: #68717a;
-      font-family: Arial, Helvetica, sans-serif;
-      font-size: 13px;
-      font-weight: 400;
-      line-height: 1.25;
-      cursor: pointer;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, .12);
-    }
-    #restore-milo:hover { color: #263238; background: #fff; }
-    #restore-milo:focus-visible { outline: 2px solid #1f8a4c; outline-offset: 2px; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
+    #sleep-overlay { position: fixed; inset: 0; z-index: 2147483646; pointer-events: none; opacity: 0; transition: opacity .3s; }
+    #sleep-overlay.sleeping { opacity: 1; }
+    #sleep-blanket { position: absolute; right: 18px; bottom: -108px; width: 176px; height: 112px; box-sizing: border-box; border: 3px solid #d4c19c; border-radius: 48% 48% 8px 8px; background: repeating-linear-gradient(135deg, #f7efdf 0 12px, #e8d9ba 12px 24px); box-shadow: 0 3px 9px #26351f55; transition: transform 1.5s cubic-bezier(.2,.75,.2,1); }
+    #sleep-overlay.sleeping #sleep-blanket { transform: translateY(-92px); }
+    #sleep-zzz { position: absolute; right: 44px; bottom: 116px; color: #477dba; font: bold 25px Arial, sans-serif; opacity: 0; transform: translateY(10px); transition: opacity .4s .8s, transform .6s .8s; }
+    #sleep-overlay.sleeping #sleep-zzz { opacity: 1; transform: translateY(-8px); animation: zzz-float 1.8s ease-in-out infinite alternate; }
+    @keyframes zzz-float { to { transform: translateY(-20px); } }
+    #drag-milo { position: fixed; right: 220px; bottom: 150px; z-index: 2147483647; border: 1px solid #dce3da; border-radius: 8px; padding: 3px 7px; background: rgba(255,255,255,.92); color: #183d2d; font: bold 15px Arial; cursor: grab; touch-action: none; user-select: none; }
+    #restore-milo { position: fixed; right: 16px; bottom: 108px; z-index: 2147483647; border: 1px solid rgba(80,90,100,.22); border-radius: 6px; padding: 5px 9px; background: rgba(255,255,255,.96); color: #68717a; font: 13px Arial, sans-serif; cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
   </style>
 </head>
 <body>
   <div id="sleep-overlay"><div id="sleep-blanket"></div><div id="sleep-zzz">Zzz</div></div>
-  <button id="restore-milo" type="button">Bring Milo Back</button>\n  <button id="drag-milo" type="button" aria-label="Drag Deskling">⠿</button>
+  <button id="restore-milo" type="button">Bring Milo Back</button>
+  <button id="drag-milo" type="button" aria-label="Drag Deskling">⠿</button>
   <script>
-    var handle = document.getElementById('drag-milo'), start = null, bridge = null;\n    handle.addEventListener('pointerdown', function (e) { bridge = window.frameElement; start = { x:e.clientX, y:e.clientY, right:parseFloat(getComputedStyle(handle).right), bottom:parseFloat(getComputedStyle(handle).bottom) }; document.body.classList.add('dragging'); handle.setPointerCapture(e.pointerId); handle.style.cursor='grabbing'; });\n    handle.addEventListener('pointermove', function (e) { if (!start) return; var dx=e.clientX-start.x, dy=e.clientY-start.y; handle.style.right=Math.max(0,Math.min(innerWidth-36,start.right-dx))+'px'; handle.style.bottom=Math.max(0,Math.min(innerHeight-28,start.bottom-dy))+'px'; });\n    function stopDrag(){start=null;document.body.classList.remove('dragging');handle.style.cursor='grab';}\n    handle.addEventListener('pointerup',stopDrag); handle.addEventListener('pointercancel',stopDrag);\n    document.getElementById('restore-milo').addEventListener('click', function () {
-      try { window.sessionStorage.removeItem('deskling-hidden'); } catch (_) {}
-      window.location.reload();
-    });
+    (function () {
+      var handle = document.getElementById('drag-milo');
+      var start = null;
+      function post(phase, dx, dy) {
+        window.parent.postMessage({ type: 'deskling-drag', phase: phase, dx: dx || 0, dy: dy || 0 }, '*');
+      }
+      handle.addEventListener('pointerdown', function (event) {
+        event.preventDefault();
+        start = { x: event.clientX, y: event.clientY };
+        post('start');
+        handle.setPointerCapture(event.pointerId);
+        handle.style.cursor = 'grabbing';
+      });
+      handle.addEventListener('pointermove', function (event) {
+        if (!start) return;
+        post('move', event.clientX - start.x, event.clientY - start.y);
+      });
+      function end() { if (!start) return; start = null; post('end'); handle.style.cursor = 'grab'; }
+      handle.addEventListener('pointerup', end);
+      handle.addEventListener('pointercancel', end);
+      document.getElementById('restore-milo').addEventListener('click', function () {
+        try { window.sessionStorage.removeItem('deskling-hidden'); } catch (_) {}
+        window.location.reload();
+      });
+    })();
   </script>
   <script>
-    window.setDesklingSleep = function (sleeping) { document.getElementById('sleep-overlay').classList.toggle('sleeping', !!sleeping); };
+    window.setDesklingSleep = function (sleeping) {
+      document.getElementById('sleep-overlay').classList.toggle('sleeping', !!sleeping);
+    };
     (function () {
       var valid = new Set(['greet', 'cart', 'deal', 'stock', 'delivery']);
       var pending = [];
-      function send(trigger) {
+      var idleEnabled = true;
+      var sleeping = false;
+      var talkingTimer = null;
+      var messages = [
+        'Hi! I’m here to help protect wildlife.',
+        'Small acts of kindness make a big difference!',
+        'Have you checked the latest animal reports?',
+        'Every rescue starts with someone who cares.',
+        'Let’s make our neighbourhood safer for animals.',
+        'You’re doing great, wildlife hero!'
+      ];
+      function say(text) {
+        if (window.deskling && typeof window.deskling.say === 'function') {
+          try { window.deskling.say(text); return; } catch (_) {}
+        }
+        pending.push({ type: 'say', text: text });
+      }
+      function react(trigger) {
         if (!valid.has(trigger)) return;
         if (window.deskling && typeof window.deskling.react === 'function') {
           try { window.deskling.react(trigger); return; } catch (_) {}
         }
-        pending.push(trigger);
+        pending.push({ type: 'react', trigger: trigger });
+      }
+      function startTalking() {
+        if (talkingTimer) window.clearInterval(talkingTimer);
+        talkingTimer = window.setInterval(function () {
+          if (idleEnabled && !sleeping && !document.hidden) {
+            say(messages[Math.floor(Math.random() * messages.length)]);
+          }
+        }, 28000);
       }
       function flush() {
-        if (!window.deskling || typeof window.deskling.react !== 'function') return false;
-        while (pending.length) { var item = pending.shift(); if (typeof item === 'string') send(item); else if (item.say) { try { window.deskling.say(item.say); } catch (_) {} } }
+        if (!window.deskling) return false;
+        while (pending.length) {
+          var item = pending.shift();
+          try {
+            if (item.type === 'say' && window.deskling.say) window.deskling.say(item.text);
+            if (item.type === 'react' && window.deskling.react) window.deskling.react(item.trigger);
+          } catch (_) {}
+        }
         window.parent.postMessage({ type: 'deskling-loaded' }, '*');
+        startTalking();
         return true;
       }
       window.addEventListener('message', function (event) {
         if (event.source !== window.parent) return;
-        var message = event.data;
-        if (message && message.type === 'react' && valid.has(message.trigger)) send(message.trigger);
-        if (message && message.type === 'sleep') window.setDesklingSleep(!!message.sleeping);\n        if (message && message.type === 'say' && message.text) {\n          if (window.deskling && typeof window.deskling.say === 'function') { try { window.deskling.say(String(message.text)); } catch (_) {} }\n          else pending.push({ say: String(message.text) });\n        }
+        var message = event.data || {};
+        if (message.type === 'react' && valid.has(message.trigger)) react(message.trigger);
+        if (message.type === 'sleep') {
+          sleeping = !!message.sleeping;
+          window.setDesklingSleep(sleeping);
+        }
+        if (message.type === 'say' && message.text) say(String(message.text));
+        if (message.type === 'idle') {
+          idleEnabled = !!message.enabled;
+          if (idleEnabled) startTalking();
+          else if (talkingTimer) window.clearInterval(talkingTimer);
+        }
+        if (message.type === 'activity' && idleEnabled && !sleeping) {
+          if (talkingTimer) window.clearInterval(talkingTimer);
+          talkingTimer = window.setInterval(function () {
+            if (!document.hidden && !sleeping) say(messages[Math.floor(Math.random() * messages.length)]);
+          }, 28000);
+        }
+        if (message.type === 'visibility') document.body.style.visibility = message.visible ? 'visible' : 'hidden';
       });
-      var timer = window.setInterval(function () {
-        if (flush()) window.clearInterval(timer);
+      var attempts = 0;
+      var readyTimer = window.setInterval(function () {
+        attempts += 1;
+        if (flush()) window.clearInterval(readyTimer);
+        else if (attempts > 200) window.clearInterval(readyTimer);
       }, 150);
-      window.setTimeout(function () { window.clearInterval(timer); }, 30000);
     })();
   </script>
   <script src="https://deskling.app/embed.js"
