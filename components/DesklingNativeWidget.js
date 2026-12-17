@@ -112,16 +112,35 @@ export default function DesklingNativeWidget() {
   const direction = useRef(-1);
   const breaks = useRef(0);
   const position = useRef(new Animated.Value(maxX.current)).current;
+  const positionY = useRef(new Animated.Value(0)).current;
+  const currentY = useRef(0);
+  const dragStartY = useRef(0);
+  const maxY = useRef(Math.max(0, Dimensions.get('window').height - 210));
   const gait = useRef(new Animated.Value(0)).current;
   const gaitLoop = useRef(null);
   const bubbleTimer = useRef(null);
   const randomMessages = ['Hey! Still working?', 'Remember to stretch a little!', 'A sip of water, maybe?', 'You’re doing great. Keep going!', 'Take a tiny screen break when you can.', 'Just checking in. How’s it going?', 'Don’t forget to relax your shoulders!'];
+  const geminiBusy = useRef(false);
   const sleepingRef = useRef(false);
-  const showRandomMessage = () => {
-    const message = randomMessages[Math.floor(Math.random() * randomMessages.length)];
+  const showRandomMessage = async () => {
+    if (geminiBusy.current || sleepingRef.current) return;
+    geminiBusy.current = true;
+    let message = randomMessages[Math.floor(Math.random() * randomMessages.length)];
+    try {
+      const response = await fetch('https://ecoguardiann.vercel.app/api/gemini', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: 'message' }),
+      });
+      if (response.ok) {
+        const result = await response.json();
+        if (typeof result.message === 'string' && result.message.trim()) message = result.message.trim();
+      }
+    } catch (_) {}
+    geminiBusy.current = false;
+    if (sleepingRef.current) return;
     setBubbleText(message);
     if (bubbleTimer.current) clearTimeout(bubbleTimer.current);
-    bubbleTimer.current = setTimeout(() => setBubbleText(''), 5200);
+    bubbleTimer.current = setTimeout(() => setBubbleText(''), 6500);
   };
   const startGait = () => {
     if (gaitLoop.current) gaitLoop.current.stop();
@@ -140,6 +159,7 @@ export default function DesklingNativeWidget() {
   const dragStartX = useRef(currentX.current);
   const dragResponder = useRef(PanResponder.create({
     onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponderCapture: (_event, gesture) => Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
     onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
     onPanResponderGrant: () => {
       lastActivity.current = Date.now();
@@ -147,11 +167,15 @@ export default function DesklingNativeWidget() {
       stopGait();
       if (timer.current) clearTimeout(timer.current);
       dragStartX.current = currentX.current;
+      dragStartY.current = currentY.current;
     },
     onPanResponderMove: (_event, gesture) => {
-      const next = Math.max(0, Math.min(maxX.current, dragStartX.current + gesture.dx));
-      currentX.current = next;
-      position.setValue(next);
+      const nextX = Math.max(0, Math.min(maxX.current, dragStartX.current + gesture.dx));
+      const nextY = Math.max(0, Math.min(maxY.current, dragStartY.current + gesture.dy));
+      currentX.current = nextX;
+      currentY.current = nextY;
+      position.setValue(nextX);
+      positionY.setValue(nextY);
     },
     onPanResponderRelease: () => {
       direction.current = currentX.current < maxX.current / 2 ? 1 : -1;
@@ -228,9 +252,11 @@ export default function DesklingNativeWidget() {
     const sizeChange = Dimensions.addEventListener('change', ({ window }) => {
       trackWidth.current = window.width;
       maxX.current = Math.max(0, window.width - 260);
+      maxY.current = Math.max(0, window.height - 210);
       const next = Math.max(0, Math.min(maxX.current, currentX.current));
-      currentX.current = next;
-      position.setValue(next);
+      const nextY = Math.max(0, Math.min(maxY.current, currentY.current));
+      currentX.current = next; currentY.current = nextY;
+      position.setValue(next); positionY.setValue(nextY);
     });
     const bridge = DeviceEventEmitter.addListener('ecoguardian-deskling-message', (m) => {
       if (!m || typeof m !== 'object') return;
@@ -271,9 +297,8 @@ export default function DesklingNativeWidget() {
   }, []);
 
   return (
-    <Animated.View pointerEvents="box-none" style={[styles.overlay, { transform: [{ translateX: position }] }]}>
+    <Animated.View {...dragResponder.panHandlers} pointerEvents="box-none" style={[styles.overlay, { transform: [{ translateX: position }, { translateY: positionY }] }]}>
       {bubbleText ? <View pointerEvents="none" style={styles.speechBubble}><Text style={styles.speechText}>{bubbleText}</Text></View> : null}
-      <View {...dragResponder.panHandlers} style={styles.dragHandle}><Text style={styles.dragHandleText}>⠿</Text></View>
       {sleeping ? <View pointerEvents="none" style={styles.sleepBadge}><Text style={styles.sleepText}>Z z z</Text></View> : null}
       <Animated.View style={{ flex: 1, transform: [{ translateY: gait.interpolate({ inputRange: [-1, 0, 1], outputRange: [1, -2, 1] }) }, { rotateZ: gait.interpolate({ inputRange: [-1, 0, 1], outputRange: ['1deg', '0deg', '-1deg'] }) }] }}>
       <WebView

@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { hideDeskling, reactDeskling, setDesklingCharacter, setDesklingIdleEnabled, setDesklingSleeping, showDeskling } from '../lib/deskling';
+import { hideDeskling, reactDeskling, setDesklingCharacter, setDesklingIdleEnabled, setDesklingSleeping, showDeskling, sayDeskling } from '../lib/deskling';
 
 const KEY = 'ecoguardian-deskling-suite-v1';
 const DEFAULTS = {
@@ -177,6 +177,7 @@ export default function DesklingCompanion({ supabase }) {
           if (!firedAlerts.current.has(key)) {
             firedAlerts.current.add(key);
             save({ reminders: pending.map((item) => item.id === reminder.id ? { ...item, headSent: true } : item) });
+            sayDeskling('Heads-up: ' + reminder.text + ' is coming up in about 15 minutes.');
             Alert.alert('Heads-up', reminder.text + ' is coming up in about 15 minutes.');
           }
         }
@@ -184,6 +185,7 @@ export default function DesklingCompanion({ supabase }) {
           const key = 'due:' + reminder.id;
           if (!firedAlerts.current.has(key)) {
             firedAlerts.current.add(key);
+            sayDeskling('Reminder: ' + reminder.text);
             promptReminder('A reminder from Deskling', reminder.text,
               () => save({ reminders: (data.reminders || []).filter((item) => item.id !== reminder.id) }),
               () => {
@@ -204,6 +206,7 @@ export default function DesklingCompanion({ supabase }) {
           const key = habit.key + ':' + dueAt;
           if (firedAlerts.current.has(key)) continue;
           firedAlerts.current.add(key);
+          sayDeskling(habit.text);
           promptReminder(habit.text, 'Would you like to mark this done or be reminded in 15 minutes?',
             () => save({ [habit.key]: Date.now() + habit.mins * 60 * 1000 }),
             () => save({ [habit.key]: Date.now() + 15 * 60 * 1000 }),
@@ -382,11 +385,36 @@ export default function DesklingCompanion({ supabase }) {
     setMemoryDraft('');
   };
 
-  const sendToDeskling = () => {
+  const sendToDeskling = async () => {
     const message = messageDraft.trim();
     if (!message) return;
     const lower = message.toLowerCase();
     const now = Date.now();
+    if (lower.startsWith('remind me')) {
+      setMessageDraft('');
+      setDesklingReply('Let me understand the reminder…');
+      try {
+        const response = await fetch('https://ecoguardiann.vercel.app/api/gemini', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'reminder', text: message, now: new Date().toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+        });
+        if (!response.ok) throw new Error('Gemini reminder service is not configured yet.');
+        const parsed = await response.json();
+        if (!parsed.title || !parsed.dueAt || !Number.isFinite(Date.parse(parsed.dueAt))) throw new Error(parsed.reply || 'Please include a clear time, such as “in 20 minutes” or “at 5 PM”.');
+        const dueAt = Date.parse(parsed.dueAt);
+        if (dueAt <= Date.now()) throw new Error('That time has already passed. Please choose a future time.');
+        const delayMinutes = Math.max(1, Math.ceil((dueAt - Date.now()) / 60000));
+        addReminder(parsed.title, delayMinutes, false);
+        const confirmation = parsed.reply || 'I’ll remind you to ' + parsed.title + ' at ' + new Date(dueAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.';
+        setDesklingReply(confirmation);
+        sayDeskling(confirmation);
+      } catch (error) {
+        const fallback = error?.message || 'I couldn’t set that reminder. Please try “remind me to stretch in 20 minutes”.';
+        setDesklingReply(fallback);
+        sayDeskling(fallback);
+      }
+      return;
+    }
     const todayMinute = new Date().getHours() * 60 + new Date().getMinutes();
     const nextTask = data.tasks
       .map((task) => ({ ...task, minute: clockMinutes(task.time) }))
