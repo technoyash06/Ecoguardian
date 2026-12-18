@@ -11,7 +11,7 @@ const WIDGET_HTML = `<!doctype html>
     html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; }
     #sleep-overlay{position:fixed;inset:0;z-index:2147483646;pointer-events:none;opacity:0;transition:opacity .25s}#sleep-overlay.sleeping{opacity:1}
     #sleep-blanket{position:absolute;right:18px;bottom:-108px;width:176px;height:112px;box-sizing:border-box;border:3px solid #d4c19c;border-radius:48% 48% 8px 8px;background:repeating-linear-gradient(135deg,#f7efdf 0 12px,#e8d9ba 12px 24px);box-shadow:0 3px 9px #26351f55;transition:transform 1.5s cubic-bezier(.2,.75,.2,1)}
-    #sleep-overlay.sleeping #sleep-blanket{transform:translateY(-92px)}#sleep-zzz{position:absolute;right:44px;bottom:116px;color:#477dba;font:bold 25px Arial,sans-serif;opacity:0;transform:translateY(10px);transition:opacity .4s .8s,transform .6s .8s}#sleep-overlay.sleeping #sleep-zzz{opacity:1;transform:translateY(-8px);animation:zzz-float 1.8s ease-in-out infinite alternate}@keyframes zzz-float{to{transform:translateY(-20px)}}
+    #sleep-overlay.sleeping #sleep-blanket{transform:translateY(-92px)}
     #restore-milo {
       position: fixed;
       right: 16px;
@@ -33,7 +33,7 @@ const WIDGET_HTML = `<!doctype html>
   </style>
 </head>
 <body>
-  <div id="sleep-overlay"><div id="sleep-blanket"></div><div id="sleep-zzz">Zzz</div></div>
+  <div id="sleep-overlay"><div id="sleep-blanket"></div></div>
   <button id="restore-milo" type="button">Bring Milo Back</button>
   <script>
     (function () {
