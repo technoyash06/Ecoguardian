@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EcoGuardian Deskling</title>
+  <style>
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
+    #sleep-overlay { position: fixed; inset: 0; z-index: 2147483646; pointer-events: none; opacity: 0; transition: opacity .3s; }
+    #sleep-overlay.sleeping { opacity: 1; }
+    #sleep-blanket { position: absolute; right: 18px; bottom: -108px; width: 176px; height: 112px; box-sizing: border-box; border: 3px solid #d4c19c; border-radius: 48% 48% 8px 8px; background: repeating-linear-gradient(135deg,#f7efdf 0 12px,#e8d9ba 12px 24px); box-shadow: 0 3px 9px #26351f55; transition: transform 1.5s cubic-bezier(.2,.75,.2,1); }
+    #sleep-overlay.sleeping #sleep-blanket { transform: translateY(-92px); }
+    #sleep-zzz { position: absolute; right: 44px; bottom: 116px; color: #477dba; font: bold 25px Arial, sans-serif; opacity: 0; transform: translateY(10px); transition: opacity .4s .8s, transform .6s .8s; }
+    #sleep-overlay.sleeping #sleep-zzz { opacity: 1; transform: translateY(-8px); animation: zzz-float 1.8s ease-in-out infinite alternate; }
+    @keyframes zzz-float { to { transform: translateY(-20px); } }
+    #drag-milo { position: fixed; right: 220px; bottom: 150px; z-index: 2147483647; border: 1px solid #dce3da; border-radius: 8px; padding: 3px 7px; background: rgba(255,255,255,.92); color: #183d2d; font: bold 15px Arial; cursor: grab; touch-action: none; user-select: none; }
+  </style>
+</head>
+<body>
+  <div id="sleep-overlay"><div id="sleep-blanket"></div><div id="sleep-zzz">Zzz</div></div>
+  <button id="drag-milo" type="button" aria-label="Drag Deskling">⠿</button>
+  <script>
+    (function () {
+      var handle = document.getElementById('drag-milo');
+      var start = null;
+      function post(phase, dx, dy) {
+        window.parent.postMessage({ type: 'deskling-drag', phase: phase, dx: dx || 0, dy: dy || 0 }, '*');
+      }
+      handle.addEventListener('pointerdown', function (event) {
+        event.preventDefault();
+        start = { x: event.clientX, y: event.clientY };
+        post('start');
+        handle.setPointerCapture(event.pointerId);
+        handle.style.cursor = 'grabbing';
+      });
+      handle.addEventListener('pointermove', function (event) {
+        if (!start) return;
+        post('move', event.clientX - start.x, event.clientY - start.y);
+      });
+      function end() {
+        if (!start) return;
+        start = null;
+        post('end');
+        handle.style.cursor = 'grab';
+      }
+      handle.addEventListener('pointerup', end);
+      handle.addEventListener('pointercancel', end);
+    })();
+  </script>
+  <script>
+    window.setDesklingSleep = function (sleeping) {
+      document.getElementById('sleep-overlay').classList.toggle('sleeping', !!sleeping);
+    };
+    (function () {
+      var valid = new Set(['greet', 'cart', 'deal', 'stock', 'delivery']);
+      var pending = [];
+      var idleEnabled = true;
+      var sleeping = false;
+      var talkingTimer = null;
+      var messages = [
+        'Hi! I’m here to help protect wildlife.',
+        'Small acts of kindness make a big difference!',
+        'Have you checked the latest animal reports?',
+        'Every rescue starts with someone who cares.',
+        'Let’s make our neighbourhood safer for animals.',
+        'You’re doing great, wildlife hero!'
+      ];
+      function startTalking() {
+        if (talkingTimer) window.clearInterval(talkingTimer);
+        talkingTimer = window.setInterval(function () {
+          if (idleEnabled && !sleeping && !document.hidden) {
+            say(messages[Math.floor(Math.random() * messages.length)]);
+          }
+        }, 28000);
+      }
+      function say(text) {
+        if (window.deskling && typeof window.deskling.say === 'function') {
+          try { window.deskling.say(text); return; } catch (_) {}
+        }
+        pending.push({ type: 'say', text: text });
+      }
+      function react(trigger) {
+        if (!valid.has(trigger)) return;
+        if (window.deskling && typeof window.deskling.react === 'function') {
+          try { window.deskling.react(trigger); return; } catch (_) {}
+        }
+        pending.push({ type: 'react', trigger: trigger });
+      }
+      function flush() {
+        if (!window.deskling) return false;
+        while (pending.length) {
+          var item = pending.shift();
+          try {
+            if (item.type === 'say' && window.deskling.say) window.deskling.say(item.text);
+            if (item.type === 'react' && window.deskling.react) window.deskling.react(item.trigger);
+          } catch (_) {}
+        }
+        window.parent.postMessage({ type: 'deskling-loaded' }, '*');
+        startTalking();
+        return true;
+      }
+      window.addEventListener('message', function (event) {
+        if (event.source !== window.parent) return;
+        var message = event.data || {};
+        if (message.type === 'react' && valid.has(message.trigger)) react(message.trigger);
+        if (message.type === 'sleep') {
+          sleeping = !!message.sleeping;
+          window.setDesklingSleep(sleeping);
+          if (sleeping) say('Zzz');
+          else say('I’m awake!');
+        }
+        if (message.type === 'say' && message.text) say(String(message.text));
+        if (message.type === 'idle') {
+          idleEnabled = !!message.enabled;
+          if (idleEnabled) startTalking();
+          else if (talkingTimer) window.clearInterval(talkingTimer);
+        }
+        if (message.type === 'activity' && idleEnabled && !sleeping) startTalking();
+      });
+      var attempts = 0;
+      var timer = window.setInterval(function () {
+        attempts += 1;
+        if (flush()) window.clearInterval(timer);
+        else if (attempts > 200) window.clearInterval(timer);
+      }, 150);
+    })();
+  </script>
+  <script>
+    (function () {
+      var allowed = new Set(['milo','penguin','bunny','antenna','ghost']);
+      var value = new URLSearchParams(window.location.search).get('character');
+      var character = allowed.has(String(value || '').toLowerCase()) ? String(value).toLowerCase() : 'milo';
+      var embed = document.createElement('script');
+      embed.id = 'deskling-embed';
+      embed.src = 'https://deskling.app/embed.js';
+      embed.dataset.character = character;
+      embed.dataset.body = '#1f8a4c';
+      embed.dataset.primary = '#1f8a4c';
+      embed.dataset.accent = '#f28c28';
+      embed.dataset.size = 'sm';
+      embed.dataset.position = 'bottom-right';
+      document.body.appendChild(embed);
+    })();
+  </script>
+</body>
+</html>

@@ -114,19 +114,9 @@
           var character = String(message.character || 'milo').toLowerCase();
           var allowedCharacters = new Set(['milo', 'penguin', 'bunny', 'antenna', 'ghost']);
           if (allowedCharacters.has(character)) {
-            var oldEmbed = document.querySelector('script[data-deskling-embed]');
-            if (oldEmbed) oldEmbed.remove();
-            var embed = document.createElement('script');
-            embed.src = 'https://deskling.app/embed.js';
-            embed.async = true;
-            embed.dataset.desklingEmbed = 'true';
-            embed.dataset.character = character;
-            embed.dataset.body = '#1f8a4c';
-            embed.dataset.primary = '#1f8a4c';
-            embed.dataset.accent = '#f28c28';
-            embed.dataset.size = 'sm';
-            embed.dataset.position = 'bottom-right';
-            document.body.appendChild(embed);
+            var url = new URL(window.location.href);
+            url.searchParams.set('character', character);
+            window.location.replace(url.toString());
           }
         }
         if (message.type === 'say' && message.text) say(String(message.text));
@@ -151,18 +141,28 @@
       }, 150);
     })();
   </script>
-  <script data-deskling-embed="true" src="https://deskling.app/embed.js"
-    data-character="milo"
-    data-body="#1f8a4c"
-    data-primary="#1f8a4c"
-    data-accent="#f28c28"
-    data-size="sm"
-    data-position="bottom-right"
-    data-say-greet="Welcome to EcoGuardian. Let's help wildlife."
-    data-say-cart="Your wildlife report was submitted. Thank you for taking action!"
-    data-say-deal="Thanks for offering to help. Please check the report and follow its directions."
-    data-say-stock="The rescue report has a new update. Open Rescue to see its latest status."
-    data-say-delivery="Trusted local help is ready. Find rescue groups, vets, and wildlife responders in your city."
-    async></script>
+  <script>
+    (function () {
+      var allowed = new Set(['milo','penguin','bunny','antenna','ghost']);
+      var value = new URLSearchParams(window.location.search).get('character');
+      var character = allowed.has(String(value || '').toLowerCase()) ? String(value).toLowerCase() : 'milo';
+      var embed = document.createElement('script');
+      embed.id = 'deskling-embed';
+      embed.dataset.desklingEmbed = 'true';
+      embed.src = 'https://deskling.app/embed.js';
+      embed.dataset.character = character;
+      embed.dataset.body = '#1f8a4c';
+      embed.dataset.primary = '#1f8a4c';
+      embed.dataset.accent = '#f28c28';
+      embed.dataset.size = 'sm';
+      embed.dataset.position = 'bottom-right';
+      embed.dataset.sayGreet = "Welcome to EcoGuardian. Let's help wildlife.";
+      embed.dataset.sayCart = 'Your wildlife report was submitted. Thank you for taking action!';
+      embed.dataset.sayDeal = 'Thanks for offering to help. Please check the report and follow its directions.';
+      embed.dataset.sayStock = 'The rescue report has a new update. Open Rescue to see its latest status.';
+      embed.dataset.sayDelivery = 'Trusted local help is ready. Find rescue groups, vets, and wildlife responders in your city.';
+      document.body.appendChild(embed);
+    })();
+  </script>
 </body>
 </html>
