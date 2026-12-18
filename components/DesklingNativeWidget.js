@@ -298,7 +298,15 @@ export default function DesklingNativeWidget() {
     });
     const characterChange = DeviceEventEmitter.addListener('ecoguardian-deskling-character', (value) => {
       const next = String(value || '').trim().toLowerCase();
-      if (/^[a-z0-9_-]{1,40}$/.test(next)) setCharacter(next);
+      if (['milo', 'penguin', 'bunny', 'antenna', 'ghost'].includes(next)) {
+        setCharacter(next);
+        setSleeping(false);
+        sleepingRef.current = false;
+        animation.current?.stop();
+        stopGait();
+        if (timer.current) clearTimeout(timer.current);
+        webView.current?.stopLoading?.();
+      }
     });
     setNativeDesklingReady(true);
     return () => {
