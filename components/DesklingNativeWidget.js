@@ -66,21 +66,7 @@ const WIDGET_HTML = `<!doctype html>
         if(message.type==='character'){
           var character=String(message.character||'milo').toLowerCase();
           var allowed=new Set(['milo','penguin','bunny','antenna','ghost']);
-          if(allowed.has(character)){
-            var oldScript=document.querySelector('script[data-ecoguardian-character]');
-            if(oldScript)oldScript.remove();
-            var characterScript=document.createElement('script');
-            characterScript.src='https://deskling.app/embed.js';
-            characterScript.async=true;
-            characterScript.dataset.ecoguardianCharacter='true';
-            characterScript.dataset.character=character;
-            characterScript.dataset.body='#1f8a4c';
-            characterScript.dataset.primary='#1f8a4c';
-            characterScript.dataset.accent='#f28c28';
-            characterScript.dataset.size='sm';
-            characterScript.dataset.position='bottom-right';
-            document.body.appendChild(characterScript);
-          }
+          if(allowed.has(character))window.ReactNativeWebView?.postMessage(JSON.stringify({type:'character-selected',character:character}));
           return;
         }
         if(message.type==='say'&&message.text){if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify({type:'say',text:String(message.text)}));return;}
@@ -104,7 +90,8 @@ const WIDGET_HTML = `<!doctype html>
   </script>
   <script
     src="https://deskling.app/embed.js"
-    data-character="milo"
+    data-ecoguardian-character="true"
+    data-character="' + character + '"
     data-body="#1f8a4c"
     data-primary="#1f8a4c"
     data-accent="#f28c28"
@@ -336,6 +323,7 @@ export default function DesklingNativeWidget() {
       {bubbleText ? <View pointerEvents="none" style={styles.speechBubble}><Text style={styles.speechText}>{bubbleText}</Text></View> : null}
       <Animated.View style={{ flex: 1, transform: [{ translateY: gait.interpolate({ inputRange: [-1, 0, 1], outputRange: [1, -2, 1] }) }, { rotateZ: gait.interpolate({ inputRange: [-1, 0, 1], outputRange: ['1deg', '0deg', '-1deg'] }) }] }}>
       <WebView
+        key={character}
         ref={webView}
         source={source}
         originWhitelist={['*']}
@@ -348,7 +336,7 @@ export default function DesklingNativeWidget() {
         onMessage={(event) => {
           if (event.nativeEvent.data === 'deskling-ready') {
             webView.current?.injectJavaScript('window.ReactNativeWebView && true;');
-          } else { try { const m=JSON.parse(event.nativeEvent.data); if(m.type==='say'){setBubbleText(m.text);if(bubbleTimer.current)clearTimeout(bubbleTimer.current);bubbleTimer.current=setTimeout(()=>setBubbleText(''),5200);} } catch(_){} }
+          } else { try { const m=JSON.parse(event.nativeEvent.data); if(m.type==='character-selected'){return;} if(m.type==='say'){setBubbleText(m.text);if(bubbleTimer.current)clearTimeout(bubbleTimer.current);bubbleTimer.current=setTimeout(()=>setBubbleText(''),5200);} } catch(_){} }
         }}
         setSupportMultipleWindows={false}
         allowsInlineMediaPlayback
