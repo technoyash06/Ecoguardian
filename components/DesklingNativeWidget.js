@@ -203,11 +203,13 @@ export default function DesklingNativeWidget() {
         setBubbleText(breaks.current % 2 ? 'Time for a stretch and a deep breath.' : 'A little water break might feel good.');
         if (breaks.current >= 2) {
           breaks.current = 0;
-          setSleeping(true);
           sleepingRef.current = true;
-          webView.current?.postMessage(JSON.stringify({ type: 'sleep', sleeping: true }));
+          setSleeping(true);
+          animation.current?.stop();
           stopGait();
-          setBubbleText('Milo is taking a little nap.');
+          if (timer.current) clearTimeout(timer.current);
+          webView.current?.postMessage(JSON.stringify({ type: 'sleep', sleeping: true }));
+          setBubbleText('Zzz');
           timer.current = setTimeout(() => { setSleeping(false); sleepingRef.current = false; webView.current?.postMessage(JSON.stringify({ type: 'sleep', sleeping: false })); direction.current *= -1; lastActivity.current = Date.now() - 15000; walk(); }, 8000);
         } else {
           direction.current *= -1;
@@ -310,7 +312,6 @@ export default function DesklingNativeWidget() {
   return (
     <Animated.View {...dragResponder.panHandlers} pointerEvents="auto" style={[styles.overlay, { transform: [{ translateX: position }, { translateY: positionY }] }]}>
       {bubbleText ? <View pointerEvents="none" style={styles.speechBubble}><Text style={styles.speechText}>{bubbleText}</Text></View> : null}
-      {sleeping ? <View pointerEvents="none" style={styles.sleepBadge}><Text style={styles.sleepText}>Z z z</Text></View> : null}
       <Animated.View style={{ flex: 1, transform: [{ translateY: gait.interpolate({ inputRange: [-1, 0, 1], outputRange: [1, -2, 1] }) }, { rotateZ: gait.interpolate({ inputRange: [-1, 0, 1], outputRange: ['1deg', '0deg', '-1deg'] }) }] }}>
       <WebView
         ref={webView}
