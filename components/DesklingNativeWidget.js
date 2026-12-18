@@ -63,6 +63,26 @@ const WIDGET_HTML = `<!doctype html>
           return;
         }
         if(message.type==='sleep'){document.getElementById('sleep-overlay').classList.toggle('sleeping',!!message.sleeping);return;}
+        if(message.type==='character'){
+          var character=String(message.character||'milo').toLowerCase();
+          var allowed=new Set(['milo','penguin','bunny','antenna','ghost']);
+          if(allowed.has(character)){
+            var oldScript=document.querySelector('script[data-ecoguardian-character]');
+            if(oldScript)oldScript.remove();
+            var characterScript=document.createElement('script');
+            characterScript.src='https://deskling.app/embed.js';
+            characterScript.async=true;
+            characterScript.dataset.ecoguardianCharacter='true';
+            characterScript.dataset.character=character;
+            characterScript.dataset.body='#1f8a4c';
+            characterScript.dataset.primary='#1f8a4c';
+            characterScript.dataset.accent='#f28c28';
+            characterScript.dataset.size='sm';
+            characterScript.dataset.position='bottom-right';
+            document.body.appendChild(characterScript);
+          }
+          return;
+        }
         if(message.type==='say'&&message.text){if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify({type:'say',text:String(message.text)}));return;}
         if (message.type !== 'react' || !message.trigger) return;
         react(String(message.trigger));
