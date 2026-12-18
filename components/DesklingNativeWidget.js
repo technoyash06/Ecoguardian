@@ -91,7 +91,7 @@ const WIDGET_HTML = `<!doctype html>
   <script
     src="https://deskling.app/embed.js"
     data-ecoguardian-character="true"
-    data-character="' + character + '"
+    data-character="${character}"
     data-body="#1f8a4c"
     data-primary="#1f8a4c"
     data-accent="#f28c28"
@@ -192,7 +192,7 @@ export default function DesklingNativeWidget() {
     },
     onPanResponderTerminate: () => DeviceEventEmitter.emit('ecoguardian-deskling-activity'),
   })).current;
-  const html = WIDGET_HTML.replace('data-character="milo"', 'data-character="' + character + '"');
+  const html = WIDGET_HTML;
   const source = useMemo(() => ({ html, baseUrl: 'https://ecoguardiann.vercel.app' }), [html]);
 
   useEffect(() => {
