@@ -105,17 +105,17 @@ export default function DesklingNativeWidget() {
   const [character, setCharacter] = useState('milo');
   const [sleeping, setSleeping] = useState(false);
   const [bubbleText, setBubbleText] = useState('');
-  const initialWidth = Dimensions.get('window').width;
-  const trackWidth = useRef(initialWidth);
-  const maxX = useRef(Math.max(0, initialWidth - 260));
+  const initialWindow = Dimensions.get('window');
+  const trackWidth = useRef(initialWindow.width);
+  const maxX = useRef(Math.max(0, initialWindow.width - 260));
+  const maxY = useRef(Math.max(0, initialWindow.height - 180));
   const currentX = useRef(maxX.current);
+  const currentY = useRef(maxY.current - 24);
   const direction = useRef(-1);
   const breaks = useRef(0);
-  const position = useRef(new Animated.Value(maxX.current)).current;
-  const positionY = useRef(new Animated.Value(0)).current;
-  const currentY = useRef(0);
-  const dragStartY = useRef(0);
-  const maxY = useRef(Math.max(0, Dimensions.get('window').height - 210));
+  const position = useRef(new Animated.Value(currentX.current)).current;
+  const positionY = useRef(new Animated.Value(currentY.current)).current;
+  const dragStartY = useRef(currentY.current);
   const gait = useRef(new Animated.Value(0)).current;
   const gaitLoop = useRef(null);
   const bubbleTimer = useRef(null);
@@ -159,8 +159,10 @@ export default function DesklingNativeWidget() {
   const dragStartX = useRef(currentX.current);
   const dragResponder = useRef(PanResponder.create({
     onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponderCapture: (_event, gesture) => Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
-    onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dx) > 4 || Math.abs(gesture.dy) > 4,
+    onMoveShouldSetPanResponderCapture: (_event, gesture) => Math.abs(gesture.dx) > 2 || Math.abs(gesture.dy) > 2,
+    onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dx) > 2 || Math.abs(gesture.dy) > 2,
+    onPanResponderTerminationRequest: () => false,
+    onShouldBlockNativeResponder: () => true,
     onPanResponderGrant: () => {
       lastActivity.current = Date.now();
       animation.current?.stop();
@@ -171,7 +173,7 @@ export default function DesklingNativeWidget() {
     },
     onPanResponderMove: (_event, gesture) => {
       const nextX = Math.max(0, Math.min(maxX.current, dragStartX.current + gesture.dx));
-      const nextY = Math.max(-maxY.current, Math.min(maxY.current, dragStartY.current + gesture.dy));
+      const nextY = Math.max(0, Math.min(maxY.current, dragStartY.current + gesture.dy));
       currentX.current = nextX;
       currentY.current = nextY;
       position.setValue(nextX);
@@ -265,9 +267,9 @@ export default function DesklingNativeWidget() {
     const sizeChange = Dimensions.addEventListener('change', ({ window }) => {
       trackWidth.current = window.width;
       maxX.current = Math.max(0, window.width - 260);
-      maxY.current = Math.max(0, window.height - 210);
+      maxY.current = Math.max(0, window.height - 180);
       const next = Math.max(0, Math.min(maxX.current, currentX.current));
-      const nextY = Math.max(-maxY.current, Math.min(maxY.current, currentY.current));
+      const nextY = Math.max(0, Math.min(maxY.current, currentY.current));
       currentX.current = next; currentY.current = nextY;
       position.setValue(next); positionY.setValue(nextY);
     });
@@ -338,7 +340,7 @@ export default function DesklingNativeWidget() {
 }
 
 const styles = StyleSheet.create({
-  overlay: { position: 'absolute', left: 0, bottom: 24, width: 260, height: 180, zIndex: 10000, backgroundColor: 'transparent' },
+  overlay: { position: 'absolute', left: 0, top: 0, width: 260, height: 180, zIndex: 10000, backgroundColor: 'transparent' },
   speechBubble: { position: 'absolute', top: -52, left: 38, maxWidth: 205, zIndex: 10005, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 13, backgroundColor: 'rgba(255,255,255,0.97)', borderWidth: 1, borderColor: '#DCE3DA', shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
   speechText: { color: '#183D2D', fontSize: 12, fontWeight: '600' },
   dragHandle: { position: 'absolute', top: 2, left: 2, zIndex: 10002, width: 32, height: 22, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.9)', borderWidth: 1, borderColor: '#DCE3DA' },
