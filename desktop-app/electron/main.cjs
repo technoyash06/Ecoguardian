@@ -37,6 +37,66 @@ function readAppleCalendarEvents() {
 
 const AUTH_SCHEME = 'kindred:';
 let mainWindow;
+
+function logRendererHealth(message) {
+  try {
+    const logPath = path.join(app.getPath('userData'), 'renderer-health.log');
+    fs.appendFile(logPath, `[${new Date().toISOString()}] ${message}\\n`).catch(() => {});
+  } catch (_) {}
+}
+
+function installRendererRecovery(window) {
+  const contents = window.webContents;
+  let unresponsiveTimer = null;
+  let lastRecoveryAt = 0;
+  let rendererUnresponsive = false;
+
+  const clearUnresponsiveTimer = () => {
+    if (unresponsiveTimer) clearTimeout(unresponsiveTimer);
+    unresponsiveTimer = null;
+  };
+
+  const recover = (reason) => {
+    if (window.isDestroyed() || contents.isDestroyed()) return;
+    const now = Date.now();
+    if (now - lastRecoveryAt < 20000) return;
+    lastRecoveryAt = now;
+    logRendererHealth(`Recovering renderer: ${reason}; url=${contents.getURL()}`);
+    contents.reload();
+  };
+
+  contents.on('unresponsive', () => {
+    rendererUnresponsive = true;
+    logRendererHealth(`Renderer became unresponsive; url=${contents.getURL()}`);
+    clearUnresponsiveTimer();
+    unresponsiveTimer = setTimeout(() => {
+      if (rendererUnresponsive) recover('renderer stayed unresponsive for 8 seconds');
+    }, 8000);
+  });
+
+  contents.on('responsive', () => {
+    rendererUnresponsive = false;
+    clearUnresponsiveTimer();
+    logRendererHealth('Renderer became responsive again');
+  });
+
+  contents.on('render-process-gone', (_event, details) => {
+    rendererUnresponsive = false;
+    clearUnresponsiveTimer();
+    logRendererHealth(`Renderer process exited: reason=${details?.reason || 'unknown'}, exitCode=${details?.exitCode ?? 'unknown'}`);
+    if (details?.reason !== 'clean-exit') {
+      setTimeout(() => recover('renderer process exited'), 1200);
+    }
+  });
+
+  contents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (isMainFrame && errorCode !== -3) {
+      logRendererHealth(`Main-frame load failed: code=${errorCode}, description=${errorDescription}, url=${validatedURL}`);
+    }
+  });
+
+  window.on('closed', clearUnresponsiveTimer);
+}
 let pendingAuthCallback = process.argv.map(getAuthCallback).find(Boolean) || null;
 
 function getAuthCallback(value) {
@@ -142,6 +202,7 @@ function installAppMenu() {
       { label: 'Open Deskling companion', click: () => sendDesklingMenuCommand('companion') },
       { label: 'Hide Milo', click: () => sendDesklingMenuCommand('hide') },
       { label: 'Bring Milo Back', click: () => sendDesklingMenuCommand('show') },
+      { label: 'Reload EcoGuardian', accelerator: 'CmdOrCtrl+R', click: () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload(); } },
       { type: 'separator' },
       { role: 'quit' },
     ] },
@@ -169,6 +230,7 @@ function createWindow() {
   });
 
   mainWindow.webContents.setUserAgent(`${mainWindow.webContents.getUserAgent()} EcoGuardianAnimalRescue/1.0`);
+  installRendererRecovery(mainWindow);
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://') || url.startsWith('geo:')) shell.openExternal(url).catch(() => {});
     return { action: 'deny' };
